@@ -28,6 +28,30 @@ class ProductApproval extends Page implements HasTable
 
     protected static ?int $navigationSort = 2;
 
+    /**
+     * Header statistics computed with ONE aggregate query
+     * (previously 4 separate queries executed inside the Blade view on every render/poll).
+     */
+    protected function getViewData(): array
+    {
+        $row = Product::query()
+            ->selectRaw('COUNT(*) as total_products')
+            ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_products")
+            ->selectRaw("SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved_products")
+            ->selectRaw("SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected_products")
+            ->toBase()
+            ->first();
+
+        return [
+            'productStats' => [
+                'total' => (int) ($row->total_products ?? 0),
+                'pending' => (int) ($row->pending_products ?? 0),
+                'approved' => (int) ($row->approved_products ?? 0),
+                'rejected' => (int) ($row->rejected_products ?? 0),
+            ],
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table

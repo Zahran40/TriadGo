@@ -69,6 +69,13 @@ class ProductController extends Controller
                 }
 
                 $image->move($uploadPath, $imageName);
+
+                // Shrink large uploads (max 1200px, recompressed) so pages load faster
+                app(\App\Services\ImageOptimizer::class)->optimize(
+                    $uploadPath . DIRECTORY_SEPARATOR . $imageName,
+                    \App\Services\ImageOptimizer::PRODUCT_MAX_SIDE
+                );
+
                 $productData['product_image'] = 'uploads/products/' . $imageName;
             }
 

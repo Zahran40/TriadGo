@@ -3,11 +3,14 @@
 namespace App\Filament\Widgets;
 
 use Filament\Widgets\ChartWidget;
+use Livewire\Attributes\Lazy;
 use App\Models\CheckoutOrder;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
+// Lazy widgets are loaded together in ONE bundled request instead of one request per chart
+#[Lazy(isolate: false)]
 class DailySalesChart extends ChartWidget
 {
     protected static ?string $heading = 'Daily Purchases (Last 30 Days)';

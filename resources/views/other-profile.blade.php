@@ -239,10 +239,10 @@
                                         <h4 class="text-lg font-semibold mb-3">{{ $product->category }}</h4>
                                         
                                         @if($product->product_image)
-                                            <img src="{{ asset($product->product_image) }}" 
+                                            <img loading="lazy" decoding="async" src="{{ asset($product->product_image) }}" 
                                                  alt="{{ $product->product_name }}" class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                         @else
-                                            <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                                            <img loading="lazy" decoding="async" src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
                                                  alt="No Image" class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                         @endif
                                         

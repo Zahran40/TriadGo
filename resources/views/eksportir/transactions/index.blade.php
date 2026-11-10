@@ -273,7 +273,7 @@
                                 @php
                                     // Only show if this order contains eksportir's products
                                     $eksportir = Auth::user();
-                                    $productIds = \App\Models\Product::where('user_id', $eksportir->user_id)->pluck('product_id')->toArray();
+                                    $productIds = $eksportirProductIds ?? \App\Models\Product::where('user_id', $eksportir->user_id)->pluck('product_id')->toArray();
                                     $hasEksportirProducts = false;
 
                                     if ($order->cart_items && is_array($order->cart_items)) {

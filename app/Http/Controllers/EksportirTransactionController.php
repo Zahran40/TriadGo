@@ -22,23 +22,14 @@ class EksportirTransactionController extends Controller
                             ->pluck('product_id')
                             ->toArray();
           
-        // Get orders that contain products from this eksportir (all statuses)
-        $query = CheckoutOrder::orderBy('created_at', 'desc');
-        
-        // Filter orders to only show those that contain eksportir's products
-        $allOrders = $query->get();
-        $filteredOrderIds = [];
-        
-        foreach ($allOrders as $order) {
-            if ($order->cart_items && is_array($order->cart_items)) {
-                foreach ($order->cart_items as $item) {
-                    if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                        $filteredOrderIds[] = $order->id;
-                        break;
-                    }
-                }
-            }
-        }
+        // Load all orders ONCE (only the columns needed) and keep those that contain
+        // this eksportir's products. Previously the full orders table was loaded 9 times
+        // (1x here + 4x payment status counts + 4x shipping status counts).
+        $eksportirOrders = CheckoutOrder::orderBy('created_at', 'desc')
+            ->get(['id', 'status', 'shipping_status', 'cart_items'])
+            ->filter(fn ($order) => $this->orderContainsProducts($order, $productIds));
+
+        $filteredOrderIds = $eksportirOrders->pluck('id')->all();
         
         // Now get paginated results from filtered order IDs
         $query = CheckoutOrder::whereIn('id', $filteredOrderIds)
@@ -66,10 +57,13 @@ class EksportirTransactionController extends Controller
         $orders = $query->paginate(10);
         
         // Calculate payment status counts and shipping status counts
-        $paymentStatusCounts = $this->getPaymentStatusCounts($productIds);
-        $shippingStatusCounts = $this->getShippingStatusCounts($productIds);
+        $paymentStatusCounts = $this->countOrdersByStatus($eksportirOrders, 'status', ['pending', 'paid', 'failed', 'cancelled']);
+        $shippingStatusCounts = $this->countOrdersByStatus($eksportirOrders, 'shipping_status', ['processing', 'shipped', 'in_transit', 'delivered']);
+
+        // Passed to the view so it doesn't re-query the product IDs for every table row
+        $eksportirProductIds = $productIds;
         
-        return view('eksportir.transactions.index', compact('orders', 'paymentStatusCounts', 'shippingStatusCounts'));
+        return view('eksportir.transactions.index', compact('orders', 'paymentStatusCounts', 'shippingStatusCounts', 'eksportirProductIds'));
     }
     
     /**
@@ -269,61 +263,38 @@ class EksportirTransactionController extends Controller
     }
     
     /**
-     * Get payment status counts for dashboard
+     * Check whether an order contains at least one of the given product IDs
      */
-    private function getPaymentStatusCounts($productIds)
+    private function orderContainsProducts($order, array $productIds): bool
     {
-        $statuses = ['pending', 'paid', 'failed', 'cancelled'];
-        $counts = ['all' => 0];
-        
-        foreach ($statuses as $status) {
-            $allOrders = CheckoutOrder::where('status', $status)->get();
-            
-            $count = 0;
-            foreach ($allOrders as $order) {
-                if ($order->cart_items && is_array($order->cart_items)) {
-                    foreach ($order->cart_items as $item) {
-                        if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                            $count++;
-                            break;
-                        }
-                    }
+        if ($order->cart_items && is_array($order->cart_items)) {
+            foreach ($order->cart_items as $item) {
+                if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
+                    return true;
                 }
             }
-            
-            $counts[$status] = $count;
-            $counts['all'] += $count;
         }
-        
-        return $counts;
+
+        return false;
     }
 
     /**
-     * Get shipping status counts for dashboard
+     * Count (already filtered) orders per status value, computed in memory.
+     * Comparison mirrors MySQL's case-insensitive collation used by the previous WHERE queries.
      */
-    private function getShippingStatusCounts($productIds)
+    private function countOrdersByStatus($orders, string $column, array $statuses): array
     {
-        $statuses = ['processing', 'shipped', 'in_transit', 'delivered'];
         $counts = ['all' => 0];
-          foreach ($statuses as $status) {
-            $allOrders = CheckoutOrder::where('shipping_status', $status)->get(); // Remove paid filter
-            
-            $count = 0;
-            foreach ($allOrders as $order) {
-                if ($order->cart_items && is_array($order->cart_items)) {
-                    foreach ($order->cart_items as $item) {
-                        if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                            $count++;
-                            break;
-                        }
-                    }
-                }
-            }
-            
+
+        foreach ($statuses as $status) {
+            $count = $orders->filter(
+                fn ($order) => strtolower(rtrim((string) $order->{$column})) === $status
+            )->count();
+
             $counts[$status] = $count;
             $counts['all'] += $count;
         }
-        
+
         return $counts;
     }
 }

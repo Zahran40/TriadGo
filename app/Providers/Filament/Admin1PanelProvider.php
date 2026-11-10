@@ -37,6 +37,8 @@ class Admin1PanelProvider extends PanelProvider
             ->id('admin1')
             ->path('admin1')
             ->login()
+            // SPA mode: switching admin pages only swaps the content instead of a full page reload
+            ->spa()
             ->authGuard('web')
             ->brandName('TriadGO Admin Panel')
             ->brandLogo(new HtmlString('<div class="flex items-center space-x-2"><img src="' . asset('tglogo.png') . '" alt="TriadGO" class="h-8 w-8"><span class="text-lg font-semibold">TriadGO</span></div>'))

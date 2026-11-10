@@ -25,6 +25,43 @@ class OrderMonitoring extends Page implements HasTable
 
     protected static ?int $navigationSort = 3;
 
+    /**
+     * All header statistics computed with ONE aggregate query
+     * (previously 9 separate queries executed inside the Blade view on every render/poll).
+     */
+    protected function getViewData(): array
+    {
+        $today = today()->toDateString();
+        $weekStart = now()->startOfWeek();
+        $weekEnd = now()->endOfWeek();
+        $month = now()->month;
+
+        $row = CheckoutOrder::query()
+            ->selectRaw('COUNT(*) as total_orders')
+            ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_orders")
+            ->selectRaw("SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paid_orders")
+            ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_orders")
+            ->selectRaw("SUM(CASE WHEN status = 'paid' THEN total_amount ELSE 0 END) as paid_revenue")
+            ->selectRaw('SUM(CASE WHEN DATE(created_at) = ? THEN 1 ELSE 0 END) as today_orders', [$today])
+            ->selectRaw('SUM(CASE WHEN created_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as week_orders', [$weekStart, $weekEnd])
+            ->selectRaw('SUM(CASE WHEN MONTH(created_at) = ? THEN 1 ELSE 0 END) as month_orders', [$month])
+            ->toBase()
+            ->first();
+
+        return [
+            'orderStats' => [
+                'total' => (int) ($row->total_orders ?? 0),
+                'pending' => (int) ($row->pending_orders ?? 0),
+                'paid' => (int) ($row->paid_orders ?? 0),
+                'failed' => (int) ($row->failed_orders ?? 0),
+                'revenue' => (float) ($row->paid_revenue ?? 0),
+                'today' => (int) ($row->today_orders ?? 0),
+                'week' => (int) ($row->week_orders ?? 0),
+                'month' => (int) ($row->month_orders ?? 0),
+            ],
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table

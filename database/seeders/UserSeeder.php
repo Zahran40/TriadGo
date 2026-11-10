@@ -33,7 +33,7 @@ class UserSeeder extends Seeder
                 'phone' => '+639171234567',
                 'country' => 'Philippines',
                 'role' => 'ekspor',
-                'profile_picture' => 'https://images.unsplash.com/photo-1494790108755-2616b9c4d3c1?w=150&h=150&fit=crop&crop=face',
+                'profile_picture' => 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop&crop=face',
             ],
             [
                 'name' => 'Somchai Thanakit',
@@ -105,7 +105,7 @@ class UserSeeder extends Seeder
                 'phone' => '+60124567890',
                 'country' => 'Malaysia',
                 'role' => 'ekspor',
-                'profile_picture' => 'https://images.unsplash.com/photo-1494790108755-2616b9c4d3c1?w=150&h=150&fit=crop&crop=face',
+                'profile_picture' => 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face',
             ],
 
             // 🛒 IMPORTERS (10 users) - From various SEA countries
@@ -170,7 +170,7 @@ class UserSeeder extends Seeder
                 'phone' => '+6281456789012',
                 'country' => 'Indonesia',
                 'role' => 'impor',
-                'profile_picture' => 'https://images.unsplash.com/photo-1494790108755-2616b9c4d3c1?w=150&h=150&fit=crop&crop=face',
+                'profile_picture' => 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop&crop=face',
             ],
             [
                 'name' => 'Marcus Tan Wei Hao',

@@ -20,7 +20,7 @@
                                     Pending Approval
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\Product::where('status', 'pending')->count() }}
+                                    {{ $productStats['pending'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -46,7 +46,7 @@
                                     Approved
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\Product::where('status', 'approved')->count() }}
+                                    {{ $productStats['approved'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -72,7 +72,7 @@
                                     Rejected
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\Product::where('status', 'rejected')->count() }}
+                                    {{ $productStats['rejected'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -98,7 +98,7 @@
                                     Total Products
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\Product::count() }}
+                                    {{ $productStats['total'] }}
                                 </dd>
                             </dl>
                         </div>

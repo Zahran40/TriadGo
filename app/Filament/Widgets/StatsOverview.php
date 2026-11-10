@@ -4,11 +4,14 @@ namespace App\Filament\Widgets;
 
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Livewire\Attributes\Lazy;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\CheckoutOrder;
 use Illuminate\Support\Facades\Cache;
 
+// Lazy widgets are loaded together in ONE bundled request instead of one request per widget
+#[Lazy(isolate: false)]
 class StatsOverview extends BaseWidget
 {
     protected static ?int $sort = 1;

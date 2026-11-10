@@ -133,10 +133,10 @@
                     <div class="product-card bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden flex flex-col justify-between h-full">
                         <div class="relative">
                             @if($product->product_image)
-                                <img src="{{ asset($product->product_image) }}" 
+                                <img loading="lazy" decoding="async" src="{{ asset($product->product_image) }}" 
                                      alt="{{ $product->product_name }}" class="w-full h-48 object-cover">
                             @else
-                                <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png" 
+                                <img loading="lazy" decoding="async" src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png" 
                                      alt="No Image" class="w-full h-48 object-cover">
                             @endif
                             

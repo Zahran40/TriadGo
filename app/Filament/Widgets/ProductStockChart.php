@@ -3,9 +3,12 @@
 namespace App\Filament\Widgets;
 
 use Filament\Widgets\ChartWidget;
+use Livewire\Attributes\Lazy;
 use App\Models\Product;
 use Illuminate\Support\Facades\Cache;
 
+// Lazy widgets are loaded together in ONE bundled request instead of one request per chart
+#[Lazy(isolate: false)]
 class ProductStockChart extends ChartWidget
 {
     protected static ?string $heading = 'Products by Stock Range';
@@ -22,12 +25,22 @@ class ProductStockChart extends ChartWidget
     protected function getData(): array
     {
         return Cache::remember('admin_product_stock_chart', 300, function () {
+            // Single aggregate query instead of 5 separate COUNT queries
+            $counts = Product::query()
+                ->selectRaw('SUM(CASE WHEN stock_quantity >= 0 AND stock_quantity <= 10 THEN 1 ELSE 0 END) as r0_10')
+                ->selectRaw('SUM(CASE WHEN stock_quantity >= 11 AND stock_quantity <= 50 THEN 1 ELSE 0 END) as r11_50')
+                ->selectRaw('SUM(CASE WHEN stock_quantity >= 51 AND stock_quantity <= 100 THEN 1 ELSE 0 END) as r51_100')
+                ->selectRaw('SUM(CASE WHEN stock_quantity >= 101 AND stock_quantity <= 500 THEN 1 ELSE 0 END) as r101_500')
+                ->selectRaw('SUM(CASE WHEN stock_quantity > 500 THEN 1 ELSE 0 END) as r500_plus')
+                ->toBase()
+                ->first();
+
             $stockRanges = [
-                '0-10' => Product::where('stock_quantity', '>=', 0)->where('stock_quantity', '<=', 10)->count(),
-                '11-50' => Product::where('stock_quantity', '>=', 11)->where('stock_quantity', '<=', 50)->count(),
-                '51-100' => Product::where('stock_quantity', '>=', 51)->where('stock_quantity', '<=', 100)->count(),
-                '101-500' => Product::where('stock_quantity', '>=', 101)->where('stock_quantity', '<=', 500)->count(),
-                '500+' => Product::where('stock_quantity', '>', 500)->count(),
+                '0-10' => (int) ($counts->r0_10 ?? 0),
+                '11-50' => (int) ($counts->r11_50 ?? 0),
+                '51-100' => (int) ($counts->r51_100 ?? 0),
+                '101-500' => (int) ($counts->r101_500 ?? 0),
+                '500+' => (int) ($counts->r500_plus ?? 0),
             ];
 
             return [

@@ -3,10 +3,13 @@
 namespace App\Filament\Widgets;
 
 use Filament\Widgets\ChartWidget;
+use Livewire\Attributes\Lazy;
 use App\Models\CheckoutOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
+// Lazy widgets are loaded together in ONE bundled request instead of one request per chart
+#[Lazy(isolate: false)]
 class ProductsByCategoryChart extends ChartWidget
 {
     protected static ?string $heading = 'Products by Category';
@@ -24,21 +27,39 @@ class ProductsByCategoryChart extends ChartWidget
     {
         return Cache::remember('admin_products_by_category', 300, function () {
             // Get most purchased products by category from checkout orders
-            $categoryData = CheckoutOrder::join('users', 'checkout_orders.user_id', '=', 'users.user_id')
+            // Only fetch the cart_items column (instead of every column of orders + users)
+            $orders = CheckoutOrder::join('users', 'checkout_orders.user_id', '=', 'users.user_id')
                 ->where('checkout_orders.status', '!=', 'failed')
                 ->where('users.role', 'impor')
-                ->get()->flatMap(function ($order) {
-                    $cartItems = $order->cart_items;
-                    if (is_string($cartItems)) {
-                        $cartItems = json_decode($cartItems, true) ?? [];
-                    } elseif (!is_array($cartItems)) {
-                        $cartItems = [];
-                    }
-                    
-                    return collect($cartItems)->map(function ($item) {
-                        $product = \App\Models\Product::find($item['id'] ?? null);
+                ->select('checkout_orders.cart_items')
+                ->get();
+
+            $normalizeItems = function ($cartItems) {
+                if (is_string($cartItems)) {
+                    return json_decode($cartItems, true) ?? [];
+                }
+
+                return is_array($cartItems) ? $cartItems : [];
+            };
+
+            // Collect every product id once, then load all categories in a single query
+            // (previously one Product::find() query per cart item = N+1 queries)
+            $productIds = $orders
+                ->flatMap(fn ($order) => collect($normalizeItems($order->cart_items))->pluck('id'))
+                ->filter(fn ($id) => $id !== null && $id !== '')
+                ->unique()
+                ->values();
+
+            $productCategories = $productIds->isEmpty()
+                ? collect()
+                : \App\Models\Product::whereIn('product_id', $productIds)->pluck('category', 'product_id');
+
+            $categoryData = $orders->flatMap(function ($order) use ($normalizeItems, $productCategories) {
+                    return collect($normalizeItems($order->cart_items))->map(function ($item) use ($productCategories) {
+                        $id = $item['id'] ?? null;
+                        $hasProduct = $id !== null && is_scalar($id) && $productCategories->has($id);
                         return [
-                            'category' => $product ? $product->category : ($item['category'] ?? 'Unknown'),
+                            'category' => $hasProduct ? $productCategories->get($id) : ($item['category'] ?? 'Unknown'),
                             'quantity' => $item['quantity'] ?? 1
                         ];
                     });

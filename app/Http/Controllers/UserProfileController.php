@@ -91,7 +91,13 @@ class UserProfileController extends Controller
                 
                 // Move uploaded file
                 $image->move($uploadPath, $imageName);
-                
+
+                // Shrink large uploads (max 600px, recompressed) so pages load faster
+                app(\App\Services\ImageOptimizer::class)->optimize(
+                    $uploadPath . DIRECTORY_SEPARATOR . $imageName,
+                    \App\Services\ImageOptimizer::PROFILE_MAX_SIDE
+                );
+
                 // Update user profile picture path
                 $user->update([
                     'profile_picture' => 'uploads/profiles/' . $imageName

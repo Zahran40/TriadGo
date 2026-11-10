@@ -20,7 +20,7 @@
                                     Total Orders
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\CheckoutOrder::count() }}
+                                    {{ $orderStats['total'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -46,7 +46,7 @@
                                     Pending Orders
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\CheckoutOrder::where('status', 'pending')->count() }}
+                                    {{ $orderStats['pending'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -72,7 +72,7 @@
                                     Completed Orders
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\CheckoutOrder::where('status', 'paid')->count() }}
+                                    {{ $orderStats['paid'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -98,7 +98,7 @@
                                     Failed Orders
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    {{ \App\Models\CheckoutOrder::where('status', 'failed')->count() }}
+                                    {{ $orderStats['failed'] }}
                                 </dd>
                             </dl>
                         </div>
@@ -127,7 +127,7 @@
                                     Total Revenue
                                 </dt>
                                 <dd class="text-lg font-medium text-gray-900 dark:text-white">
-                                    ${{ number_format(\App\Models\CheckoutOrder::where('status', 'paid')->sum('total_amount'), 2) }}
+                                    ${{ number_format($orderStats['revenue'], 2) }}
                                 </dd>
                             </dl>
                         </div>
@@ -149,19 +149,19 @@
                     <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                         <div class="text-sm text-gray-500 dark:text-gray-400">Today's Orders</div>
                         <div class="text-2xl font-bold text-gray-900 dark:text-white">
-                            {{ \App\Models\CheckoutOrder::whereDate('created_at', today())->count() }}
+                            {{ $orderStats['today'] }}
                         </div>
                     </div>
                     <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                         <div class="text-sm text-gray-500 dark:text-gray-400">This Week</div>
                         <div class="text-2xl font-bold text-gray-900 dark:text-white">
-                            {{ \App\Models\CheckoutOrder::whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->count() }}
+                            {{ $orderStats['week'] }}
                         </div>
                     </div>
                     <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                         <div class="text-sm text-gray-500 dark:text-gray-400">This Month</div>
                         <div class="text-2xl font-bold text-gray-900 dark:text-white">
-                            {{ \App\Models\CheckoutOrder::whereMonth('created_at', now()->month)->count() }}
+                            {{ $orderStats['month'] }}
                         </div>
                     </div>
                 </div>

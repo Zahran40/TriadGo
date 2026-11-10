@@ -3,9 +3,12 @@
 namespace App\Filament\Widgets;
 
 use Filament\Widgets\ChartWidget;
+use Livewire\Attributes\Lazy;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 
+// Lazy widgets are loaded together in ONE bundled request instead of one request per chart
+#[Lazy(isolate: false)]
 class UserRoleDistributionChart extends ChartWidget
 {
     protected static ?string $heading = 'User Distribution';

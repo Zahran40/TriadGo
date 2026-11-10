@@ -42,7 +42,7 @@ class ProductSeeder extends Seeder
                 'price' => 45.00,
                 'stock_quantity' => 200,
                 'weight' => 0.5,
-                'image_url' => 'https://images.unsplash.com/photo-1594736797933-d0cc3d0d5368?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1528459105426-b9548367069b?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Premium Teak Wood Furniture',
@@ -96,7 +96,7 @@ class ProductSeeder extends Seeder
                 'price' => 18.75,
                 'stock_quantity' => 400,
                 'weight' => 0.8,
-                'image_url' => 'https://images.unsplash.com/photo-1596040033229-a1a03c0de8f3?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1509358271058-acd22cc93898?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Indonesian Palm Sugar',
@@ -197,7 +197,7 @@ class ProductSeeder extends Seeder
                 'price' => 35.00,
                 'stock_quantity' => 150,
                 'weight' => 0.6,
-                'image_url' => 'https://images.unsplash.com/photo-1552346989-e069318e20a1?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Philippine Pearls',
@@ -253,7 +253,7 @@ class ProductSeeder extends Seeder
                 'price' => 25.00,
                 'stock_quantity' => 350,
                 'weight' => 0.5,
-                'image_url' => 'https://images.unsplash.com/photo-1596040033229-a1a03c0de8f3?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1532336414038-cf19250c5757?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Thai Fish Sauce',
@@ -318,7 +318,7 @@ class ProductSeeder extends Seeder
                 'price' => 28.50,
                 'stock_quantity' => 320,
                 'weight' => 0.8,
-                'image_url' => 'https://images.unsplash.com/photo-1552346989-e069318e20a1?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1584184924103-e310d9dc82fc?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Vietnamese Cashew Nuts',
@@ -327,7 +327,7 @@ class ProductSeeder extends Seeder
                 'price' => 35.75,
                 'stock_quantity' => 380,
                 'weight' => 1.5,
-                'image_url' => 'https://images.unsplash.com/photo-1508061253366-f7da158b6d96?w=800&h=600&fit=crop&crop=center',
+                'image_url' => 'https://images.unsplash.com/photo-1600189020840-e9918c25269d?w=800&h=600&fit=crop&crop=center',
             ],
             [
                 'product_name' => 'Vietnamese Electronics',

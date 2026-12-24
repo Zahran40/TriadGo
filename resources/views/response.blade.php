@@ -7,14 +7,9 @@
     <title>Customer Reviews & Responses | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <!-- Dark Mode Script -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <script>
         tailwind.config = {
@@ -36,7 +31,7 @@
         @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
         body { font-family: 'Poppins', sans-serif; }
         
-        /* ✅ HOVER EFFECTS FOR CLICKABLE ELEMENTS */
+        /* HOVER EFFECTS FOR CLICKABLE ELEMENTS */
         .clickable-title {
             cursor: pointer;
             transition: all 0.3s ease;
@@ -60,6 +55,7 @@
 </head>
 
 <body class="bg-gray-50 dark:bg-slate-900 min-h-screen transition-colors duration-300">
+    @include('layouts.navbarekspor')
     <!-- Back Buttons -->
     <div class="container mx-auto px-6 py-4">
         <div class="flex items-center gap-3 mb-6">
@@ -126,7 +122,6 @@
                             <p class="text-gray-500 dark:text-gray-400 text-sm">5-Star Reviews</p>
                             <p class="text-2xl font-bold text-green-600 dark:text-green-400">{{ $comments->where('rating', 5)->count() }}</p>
                         </div>
-                        <div class="text-green-500 text-2xl">🌟</div>
                     </div>
                 </div>
                 
@@ -136,7 +131,6 @@
                             <p class="text-gray-500 dark:text-gray-400 text-sm">This Month</p>
                             <p class="text-2xl font-bold text-blue-600 dark:text-blue-400">{{ $comments->where('created_at', '>=', now()->startOfMonth())->count() }}</p>
                         </div>
-                        <div class="text-blue-500 text-2xl">📅</div>
                     </div>
                 </div>
                 
@@ -146,7 +140,6 @@
                             <p class="text-gray-500 dark:text-gray-400 text-sm">Products Reviewed</p>
                             <p class="text-2xl font-bold text-purple-600 dark:text-purple-400">{{ $commentsByProduct->count() }}</p>
                         </div>
-                        <div class="text-purple-500 text-2xl">📦</div>
                     </div>
                 </div>
             </div>
@@ -154,7 +147,7 @@
             <!-- Comments by Product -->
             @foreach($commentsByProduct as $productName => $productComments)
             <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg mb-8 overflow-hidden transition-colors duration-300">
-                <!-- ✅ CLICKABLE PRODUCT HEADER -->
+                <!-- CLICKABLE PRODUCT HEADER -->
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-700 dark:to-indigo-700 text-white p-6 cursor-pointer hover:from-blue-700 hover:to-indigo-700 transition-all duration-300" 
                      onclick="goToProduct({{ $productComments->first()->product_id }})">
                     <div class="flex items-center justify-between">
@@ -174,7 +167,7 @@
                                 </span>
                             </div>
                             <p class="text-sm opacity-80 mt-2">
-                                💡 Click to view product details
+                                Click to view product details
                             </p>
                         </div>
                         
@@ -243,7 +236,7 @@
                                 </p>
                             </div>
                             
-                            <!-- ✅ FIXED CHECK PROFILE BUTTON -->
+                            <!-- FIXED CHECK PROFILE BUTTON -->
                             <div class="flex justify-end mt-4">
                                 <a href="{{ route('other.profile', $comment->user->user_id) }}" 
                                    class="profile-btn bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 inline-flex items-center gap-2">
@@ -284,19 +277,19 @@
     <!-- Footer -->
     <footer class="bg-blue-800 dark:bg-slate-900 text-blue-100 dark:text-blue-200 py-6 mt-20 transition-colors duration-300">
         <div class="container mx-auto px-6 text-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
         </div>
     </footer>
 
-    <!-- ✅ IMPROVED JAVASCRIPT WITH NAVIGATION FUNCTIONS -->
+    <!-- IMPROVED JAVASCRIPT WITH NAVIGATION FUNCTIONS -->
     <script>
-        // ✅ GO TO PRODUCT FUNCTION
+        // GO TO PRODUCT FUNCTION
         function goToProduct(productId) {
             // Navigate to product detail page for eksportir
             window.location.href = `/product-detail/${productId}`;
         }
 
-        // ✅ BACK BUTTON FUNCTION
+        // BACK BUTTON FUNCTION
         function goBack() {
             if (window.history.length > 1) {
                 window.history.back();
@@ -408,14 +401,7 @@
         }
 
         // Dark mode toggle functionality
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', () => {
-                document.documentElement.classList.toggle('dark');
-                const isDark = document.documentElement.classList.contains('dark');
-                localStorage.setItem('darkMode', isDark ? 'enabled' : 'disabled');
-            });
-        }
+
 
         // Keyboard shortcuts
         document.addEventListener('keydown', function(event) {

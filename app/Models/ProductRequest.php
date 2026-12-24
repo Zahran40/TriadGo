@@ -56,27 +56,38 @@ class ProductRequest extends Model
 
     public function product()
     {
-       return $this->belongsTo(Product::class);
+       return $this->belongsTo(Product::class, 'product_id', 'product_id');
+    }
+
+    // Exporters who declined; the request stays open for the others
+    public function declinedBy()
+    {
+        return $this->belongsToMany(User::class, 'product_request_declines', 'product_request_id', 'eksportir_user_id', 'id', 'user_id')
+            ->withTimestamps();
+    }
+
+    public function scopeOpenFor($query, int $eksportirUserId)
+    {
+        return $query->where('status', self::STATUS_PENDING)
+            ->whereDoesntHave('declinedBy', fn ($q) => $q->where('users.user_id', $eksportirUserId));
     }
 
     // Methods
-    public function approve($eksportirUserId, $productId = null)
+
+    /**
+     * Returns false when another exporter was faster
+     */
+    public function approve($eksportirUserId, $productId = null): bool
     {
-        $this->update([
+        $claimed = static::whereKey($this->id)->where('status', self::STATUS_PENDING)->update([
             'status' => self::STATUS_APPROVED,
             'eksportir_user_id' => $eksportirUserId,
             'product_id' => $productId,
             'approved_at' => now()
         ]);
-    }
+        $this->refresh();
 
-    public function reject($eksportirUserId)
-    {
-        $this->update([
-            'status' => self::STATUS_REJECTED,
-            'eksportir_user_id' => $eksportirUserId,
-            'rejected_at' => now()
-        ]);
+        return $claimed === 1;
     }
 
     public function markAsFulfilled()

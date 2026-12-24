@@ -2,14 +2,6 @@
 <html lang="en">
 
 <head>
-    <script>
-        (function () {
-            const darkMode = localStorage.getItem('darkMode');
-            if (darkMode === 'enabled') {
-                document.documentElement.classList.add('dark');
-            }
-        })();
-    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Login</title>
@@ -28,9 +20,11 @@
             }
         }
     </style>
+    @include('layouts.theme')
 </head>
 
 <body>
+    <div class="theme-toggle-corner">@include('layouts.theme-toggle')</div>
     <a href="javascript:history.back()" class="back-btn-wrapper"
         style="position: absolute; top: 24px; left: 24px; z-index: 1000; text-decoration: none;">
         <button style="background: none; border: none; font-size: 2rem; color: #f59e0b; cursor: pointer;">
@@ -44,7 +38,7 @@
     <form class="signup-container z-10" id="signupForm" action="{{ route('login.authenticate') }}" method='POST'>
         @csrf
         <div class="signup-title">Login</div>
-        <div class="signup-subtitle">Selamat Datang Kembali</div>
+        <div class="signup-subtitle">Welcome Back</div>
         <div class="form-group">
             <label for="email" style="color: var(--dark);">Email</label>
             <div class="input-icon-wrapper">
@@ -53,7 +47,7 @@
                     <rect x="2" y="4" width="20" height="16" rx="3" ry="3" />
                     <path d="M22 6l-10 7L2 6" />
                 </svg>
-                <input type="email" id="email" name="email" required autocomplete="off" placeholder="Alamat email" style="width: 100%; box-sizing: border-box;">
+                <input type="email" id="email" name="email" required autocomplete="off" placeholder="Email address" style="width: 100%; box-sizing: border-box;">
             </div>
         </div>
         <div class="form-group">
@@ -90,7 +84,7 @@
             </div>
         </div>
         <button type="submit" class="signup-btn" id="signupBtn">Login</button>
-        <a href="{{ route('signup') }}" class="login-link" style="color: var(--dark);">Belum punya akun? Daftar</a>
+        <a href="{{ route('signup') }}" class="login-link" style="color: var(--dark);">Don't have an account? Register</a>
     </form>
 </body>
 

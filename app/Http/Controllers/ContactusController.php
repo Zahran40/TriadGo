@@ -23,9 +23,19 @@ class ContactusController extends Controller
                 'message' => $request->message,
             ]);
 
+            if ($request->is('api/*')) {
+                return response()->json(['success' => true, 'message' => 'Thank you! Your message has been sent.']);
+            }
+
             return redirect()->route('homepage')
                            ->with('success', 'Thank you for contacting us! Your message has been sent successfully.');
         } catch (\Exception $e) {
+            report($e);
+
+            if ($request->is('api/*')) {
+                return response()->json(['success' => false, 'message' => 'The message could not be sent. Please try again.'], 500);
+            }
+
             return redirect()->back()
                            ->with('error', 'Sorry, there was an error sending your message. Please try again.')
                            ->withInput();

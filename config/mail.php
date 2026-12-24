@@ -61,6 +61,10 @@ return [
             // ],
         ],
 
+        'brevo' => [
+            'transport' => 'brevo',
+        ],
+
         'resend' => [
             'transport' => 'resend',
         ],
@@ -114,5 +118,8 @@ return [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
+
+    // Gets a copy of every "payment successful" email, for example the Gmail of the shop. Empty: no copy.
+    'order_copy' => env('MAIL_ORDER_COPY'),
 
 ];

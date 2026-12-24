@@ -10,6 +10,8 @@ use Filament\Tables\Contracts\HasTable;
 use App\Models\CheckoutOrder;
 use Filament\Tables\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Js;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderMonitoring extends Page implements HasTable
 {
@@ -34,7 +36,7 @@ class OrderMonitoring extends Page implements HasTable
         $today = today()->toDateString();
         $weekStart = now()->startOfWeek();
         $weekEnd = now()->endOfWeek();
-        $month = now()->month;
+        $monthStart = now()->startOfMonth();
 
         $row = CheckoutOrder::query()
             ->selectRaw('COUNT(*) as total_orders')
@@ -44,7 +46,7 @@ class OrderMonitoring extends Page implements HasTable
             ->selectRaw("SUM(CASE WHEN status = 'paid' THEN total_amount ELSE 0 END) as paid_revenue")
             ->selectRaw('SUM(CASE WHEN DATE(created_at) = ? THEN 1 ELSE 0 END) as today_orders', [$today])
             ->selectRaw('SUM(CASE WHEN created_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as week_orders', [$weekStart, $weekEnd])
-            ->selectRaw('SUM(CASE WHEN MONTH(created_at) = ? THEN 1 ELSE 0 END) as month_orders', [$month])
+            ->selectRaw('SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as month_orders', [$monthStart])
             ->toBase()
             ->first();
 
@@ -75,11 +77,9 @@ class OrderMonitoring extends Page implements HasTable
                     ->copyMessage('Order ID copied to clipboard')
                     ->weight('bold'),
 
-                Tables\Columns\TextColumn::make('first_name')
+                Tables\Columns\TextColumn::make('name')
                     ->label('Customer')
-                    ->formatStateUsing(fn (CheckoutOrder $record): string => 
-                        "{$record->first_name} {$record->last_name}")
-                    ->searchable(['first_name', 'last_name'])
+                    ->searchable()
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('email')
@@ -150,15 +150,8 @@ class OrderMonitoring extends Page implements HasTable
                         'paid' => 'Paid',
                         'failed' => 'Failed',
                         'cancelled' => 'Cancelled',
-                    ]),
-
-                Tables\Filters\SelectFilter::make('payment_method')
-                    ->label('Payment Method')
-                    ->options([
-                        'midtrans' => 'Midtrans',
-                        'bank_transfer' => 'Bank Transfer',
-                        'credit_card' => 'Credit Card',
-                        'paypal' => 'PayPal',
+                        'expired' => 'Expired',
+                        'refunded' => 'Refunded',
                     ]),
 
                 Tables\Filters\Filter::make('created_at')
@@ -246,15 +239,8 @@ class OrderMonitoring extends Page implements HasTable
                     ->label('Copy ID')
                     ->icon('heroicon-m-clipboard')
                     ->color('gray')
-                    ->action(function (CheckoutOrder $record) {
-                        // This would need JavaScript to actually copy to clipboard
-                        // For now, we'll show a notification
-                        \Filament\Notifications\Notification::make()
-                            ->title('Order ID: ' . $record->order_id)
-                            ->body('Order ID ready to copy')
-                            ->info()
-                            ->send();
-                    }),
+                    ->alpineClickHandler(fn (CheckoutOrder $record): string =>
+                        'window.navigator.clipboard?.writeText(' . Js::from($record->order_id) . '); $tooltip(\'Copied\', { theme: $store.theme })'),
             ])
             ->defaultSort('created_at', 'desc')
             ->striped()
@@ -277,13 +263,32 @@ class OrderMonitoring extends Page implements HasTable
                 ->label('Export Orders')
                 ->icon('heroicon-m-arrow-down-tray')
                 ->color('success')
-                ->action(function () {
-                    \Filament\Notifications\Notification::make()
-                        ->title('Export feature coming soon!')
-                        ->body('Order export functionality will be available in future updates.')
-                        ->info()
-                        ->send();
-                }),
+                ->action(fn () => $this->exportCsv()),
         ];
+    }
+
+    /**
+     * Download the orders that match the current table filters and search
+     */
+    private function exportCsv(): StreamedResponse
+    {
+        $orders = $this->getFilteredTableQuery()->orderByDesc('created_at')->get();
+
+        return response()->streamDownload(function () use ($orders) {
+            // Excel treats text starting with = + - @ as a formula: neutralise customer input
+            $safe = fn ($value) => preg_match('/^[=+\-@\t\r]/', (string) $value) ? "'" . $value : $value;
+            $file = fopen('php://output', 'w');
+            fwrite($file, "\xEF\xBB\xBF"); // UTF-8 marker for Excel
+            fputcsv($file, ['Order ID', 'Date', 'Customer', 'Email', 'Phone', 'Country', 'Items', 'Total', 'Currency', 'Payment', 'Shipping', 'Paid at']);
+
+            foreach ($orders as $order) {
+                fputcsv($file, array_map($safe, [
+                    $order->order_id, $order->created_at, $order->name, $order->email, $order->phone, $order->country,
+                    collect($order->cart_items)->map(fn ($item) => ($item['product_name'] ?? $item['name'] ?? 'Product') . ' x' . ($item['quantity'] ?? 1))->implode('; '),
+                    $order->total_amount, $order->currency, $order->status, $order->shipping_status, $order->payment_completed_at,
+                ]));
+            }
+            fclose($file);
+        }, 'triadgo-orders-' . now()->format('Y-m-d') . '.csv', ['Content-Type' => 'text/csv']);
     }
 }

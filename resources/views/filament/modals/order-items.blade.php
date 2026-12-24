@@ -11,7 +11,7 @@
                     {{ count($order->cart_items ?? []) }} item(s)
                 </p>
                 <p class="text-sm text-gray-600 dark:text-gray-400">
-                    Total: ${{ number_format($order->total_amount, 2) }}
+                    Total: {{ $order->money($order->total_amount) }}
                 </p>
             </div>
         </div>
@@ -20,15 +20,15 @@
     @if($order->cart_items && count($order->cart_items) > 0)
         <!-- Items List -->
         <div class="space-y-4">
-            @foreach($order->cart_items as $index => $item)
+            @foreach($order->displayItems() as $index => $item)
             <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                 <div class="flex items-start space-x-4">
                     <!-- Item Image Placeholder -->
                     <div class="flex-shrink-0">
                         <div class="w-16 h-16 bg-gray-200 dark:bg-gray-700 rounded-lg flex items-center justify-center">
-                            @if(isset($item['image']) && $item['image'])
-                                <img src="{{ asset('uploads/' . $item['image']) }}" 
-                                     alt="{{ $item['name'] ?? 'Product' }}" 
+                            @if($item['image_url'])
+                                <img src="{{ $item['image_url'] }}" 
+                                     alt="{{ $item['product_name'] ?? $item['name'] ?? 'Product' }}" 
                                      class="w-16 h-16 object-cover rounded-lg">
                             @else
                                 <svg class="w-8 h-8 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
@@ -43,7 +43,7 @@
                         <div class="flex justify-between items-start">
                             <div class="flex-1">
                                 <h4 class="text-sm font-medium text-gray-900 dark:text-white">
-                                    {{ $item['name'] ?? 'Unknown Product' }}
+                                    {{ $item['product_name'] ?? $item['name'] ?? 'Unknown Product' }}
                                 </h4>
                                 
                                 @if(isset($item['description']) && $item['description'])
@@ -164,7 +164,7 @@
                 <div>
                     <p class="text-gray-600 dark:text-gray-400">Customer:</p>
                     <p class="text-gray-900 dark:text-white font-medium">
-                        {{ $order->first_name }} {{ $order->last_name }}
+                        {{ $order->name }}
                     </p>
                     <p class="text-gray-600 dark:text-gray-400">{{ $order->email }}</p>
                 </div>

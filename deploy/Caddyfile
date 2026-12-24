@@ -1,0 +1,21 @@
+{
+	admin off
+	auto_https off
+	frankenphp {
+		num_threads 6
+	}
+}
+
+# HTTPS ends at the hosting's proxy, this server only sees plain HTTP
+http://:{$PORT:8080} {
+	root * /app/public
+	encode zstd gzip
+
+	@built path /build/* /css/filament/* /js/filament/*
+	header @built Cache-Control "public, max-age=604800"
+
+	@hidden path */.*
+	respond @hidden 404
+
+	php_server
+}

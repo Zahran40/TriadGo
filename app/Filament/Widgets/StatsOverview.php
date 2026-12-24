@@ -32,12 +32,10 @@ class StatsOverview extends BaseWidget
                 'totalProducts' => Product::where('status', 'approved')->count(),
                 'totalImportir' => User::where('role', 'impor')->count(),
                 'totalEksportir' => User::where('role', 'ekspor')->count(),
-                'totalOrders' => CheckoutOrder::whereMonth('created_at', now()->month)
-                    ->where('status', '!=', 'failed')
-                    ->count(),
-                'totalRevenue' => CheckoutOrder::whereMonth('created_at', now()->month)
-                    ->where('status', '!=', 'failed')
-                    ->sum('total_amount'),
+                'totalOrders' => CheckoutOrder::where('status', 'paid')
+                    ->where('created_at', '>=', now()->startOfMonth())->count(),
+                'totalRevenue' => CheckoutOrder::where('status', 'paid')
+                    ->where('created_at', '>=', now()->startOfMonth())->sum('total_amount'),
                 'pendingProducts' => Product::where('status', 'pending')->count(),
             ];
         });
@@ -57,7 +55,7 @@ class StatsOverview extends BaseWidget
                 ->chart([3, 5, 4, 3, 6, 5, 7])
                 ->chartColor('info'),
                 
-            Stat::make('Total Eksporter', $stats['totalEksportir'])
+            Stat::make('Total Exporter', $stats['totalEksportir'])
                 ->description('Seller')
                 ->descriptionIcon('heroicon-m-building-storefront')
                 ->color('warning')
@@ -65,14 +63,14 @@ class StatsOverview extends BaseWidget
                 ->chartColor('warning'),
                 
             Stat::make('Order This Month', $stats['totalOrders'])
-                ->description('Success Transactions')
+                ->description('Paid Transactions')
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->color('primary')
                 ->chart([1, 3, 2, 4, 3, 5, 4])
                 ->chartColor('primary'),
                 
-            Stat::make('Revenue This Month', 'Rp ' . number_format($stats['totalRevenue'], 0, ',', '.'))
-                ->description('Total Income')
+            Stat::make('Revenue This Month', '$' . number_format($stats['totalRevenue'], 2))
+                ->description('Paid Orders')
                 ->descriptionIcon('heroicon-m-currency-dollar')
                 ->color('success')
                 ->chart([2, 4, 6, 5, 7, 3, 8])

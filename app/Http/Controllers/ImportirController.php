@@ -3,13 +3,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Product;
 use App\Models\CheckoutOrder;
+use App\Models\User;
+use App\Services\SeaVoyages;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
-use Exception;
 
 class ImportirController extends Controller
 {
@@ -22,7 +21,9 @@ class ImportirController extends Controller
                              ->limit(6)
                              ->get();
 
-        return view('importir', compact('topProducts'));
+        $voyages = SeaVoyages::for(Auth::user());
+
+        return view('importir', compact('topProducts', 'voyages'));
     }
 
     public function catalog(Request $request)
@@ -48,14 +49,11 @@ class ImportirController extends Controller
             });
         }
 
-        $products = $query->orderBy('created_at', 'desc')->get();
+        $products = $query->orderByDesc('created_at')->orderByDesc('product_id')->paginate(12)->withQueryString();
 
-        // Get countries sesuai dengan form eksportir
-        $countries = collect([
-            'Indonesia', 'Malaysia', 'Thailand', 'Singapore', 'Vietnam', 
-            'Philippines', 'Brunei', 'Cambodia', 'Laos', 'Myanmar',
-            'China', 'India', 'Others'
-        ])->sort();
+        // Only countries that really have products, so no choice leads to an empty page
+        $countries = User::whereHas('products', fn ($q) => $q->where('status', 'approved'))
+            ->distinct()->orderBy('country')->pluck('country');
 
         return view('catalog', compact('products', 'countries'));
     }
@@ -65,64 +63,15 @@ class ImportirController extends Controller
         return view('formImportir');
     }
 
-    public function requestimportir()
-    {
-        return view('requestimportir');
-    }
-
     public function detail($id)
     {
-        // Debug: Check if we reach this method
-        error_log("Detail method called with ID: " . $id);
-        
-        try {
-            // Cari produk berdasarkan product_id dengan relasi user
-            $product = Product::with('user','comments.user')
-                             ->where('product_id', $id)
-                             ->where('status', 'approved') // Hanya produk yang approved
-                             ->first(); // Using first() instead of firstOrFail() for debugging
+        $product = Product::with('user', 'comments.user')
+            ->where('status', 'approved')
+            ->findOrFail($id);
 
-            error_log("Product query result: " . ($product ? "Found: " . $product->product_name : "Not found"));
+        $hasReviewed = $product->comments->contains('user_id', Auth::id());
+        $canReview = !$hasReviewed && CheckoutOrder::hasPurchased(Auth::id(), $product->product_id);
 
-            if (!$product) {
-                error_log("Product with ID $id not found or not approved");
-                abort(404, 'Product not found or not approved');
-            }
-
-            // Pastikan user yang mengakses adalah importir
-            if (!Auth::check()) {
-                error_log("User not authenticated");
-                return redirect()->route('login');
-            }
-
-            if (Auth::user()->role !== 'impor') {
-                error_log("User role is: " . Auth::user()->role . " (expected: impor)");
-                abort(403, 'Access denied. This page is for importers only.');
-            }
-
-            error_log("About to return view with product: " . $product->product_name);
-            
-            return view('detailproductimportir', compact('product'));
-            
-        } catch (Exception $e) {
-            error_log("Exception in detail method: " . $e->getMessage());
-            throw $e;
-        }
-    }
-
-    public function showProductDetail($id)
-    {
-        // Alias untuk fungsi detail yang lebih konsisten
-        return $this->detail($id);
-    }
-
-    public function myOrders()
-    {
-        // Get orders for current logged in user
-        $orders = CheckoutOrder::where('user_id', Auth::id())
-                              ->orderBy('created_at', 'desc')
-                              ->get();
-
-        return view('my-orders', compact('orders'));
+        return view('detailproductimportir', compact('product', 'canReview', 'hasReviewed'));
     }
 }

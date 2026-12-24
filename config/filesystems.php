@@ -47,6 +47,24 @@ return [
             'report' => false,
         ],
 
+        // Product and profile images: in the bucket when there is one (hosting without a permanent disk),
+        // otherwise in public/uploads
+        'uploads' => env('AWS_BUCKET') ? [
+            'driver' => 's3',
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION', 'auto'),
+            'bucket' => env('AWS_BUCKET'),
+            'endpoint' => env('AWS_ENDPOINT_URL', env('AWS_ENDPOINT')),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'root' => 'uploads',
+            'throw' => true,
+        ] : [
+            'driver' => 'local',
+            'root' => public_path('uploads'),
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -14,6 +14,7 @@ use App\Http\Controllers\OtherProfileController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\NotificationController;
@@ -21,7 +22,7 @@ use App\Http\Controllers\RequestController;
 
 // Register 
 Route::get('/sign-up', [RegisterController::class, 'signup'])->name('signup');
-Route::post('/sign-up/data', [RegisterController::class, 'store'])->name('signup.store');
+Route::post('/sign-up/data', [RegisterController::class, 'store'])->name('signup.store')->middleware('throttle:10,1');
 
 // Login 
 Route::get('/login', [LoginController::class, 'login'])->name('login');
@@ -34,9 +35,9 @@ Route::get('/', [PageController::class, 'home'])->name('homepage');
 Route::get('/importir', [ImportirController::class, 'homeimportir'])->name('importir')->middleware('role.protect:impor');
 Route::get('/catalog', [ImportirController::class, 'catalog'])->name('catalog')->middleware('role.protect:impor');
 Route::get('/formimportir', [ImportirController::class, 'formimportir'])->name('formimportir')->middleware('role.protect:impor');
-Route::get('/my-orders', [ImportirController::class, 'myOrders'])->name('my.orders')->middleware('role.protect:impor');
-Route::get('/detail', [ImportirController::class, 'detail'])->name('detail')->middleware('role.protect:impor');
-Route::get('/requestimportir', [ImportirController::class, 'requestimportir'])->name('requestimportir')->middleware('role.protect:impor');
+Route::redirect('/my-orders', '/transactions')->name('my.orders');
+Route::redirect('/detail', '/catalog')->name('detail');
+Route::redirect('/requestimportir', '/importir/request')->name('requestimportir');
 Route::get('/product-detail-importir/{id}', [ImportirController::class, 'detail'])
         ->name('product.detail.importir')->middleware('role.protect:impor');
 Route::get('/detailproductimportir/{id}', [ImportirController::class, 'detail'])
@@ -64,17 +65,18 @@ Route::get('/other-profile/{userId}', [OtherProfileController::class, 'show'])
     ->name('other.profile')->middleware('role.protect:impor,ekspor');
 
 // Invoice - hanya user yang login
-Route::get('/invoice', [PageController::class, 'invoice'])->name('invoice')->middleware('role.protect:admin,impor,ekspor');
+Route::get('/invoice', fn () => redirect()->route(Auth::user()->role === 'ekspor' ? 'eksportir.transactions.index' : 'transactions.index'))
+    ->name('invoice')->middleware('role.protect:impor,ekspor');
 Route::get('/invoice/{order_id}', [InvoiceController::class, 'show'])->name('invoice.show')->middleware('role.protect:admin,impor,ekspor');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('role.protect:admin,impor,ekspor');
 
 // Contact us - semua bisa akses
-Route::post('/contact-us', [ContactusController::class, 'storeContactUs'])->name('contactus.store');
+Route::post('/contact-us', [ContactusController::class, 'storeContactUs'])->name('contactus.store')->middleware('throttle:5,1');
 
 // Halaman Ekspor - hanya role ekspor
 Route::get('/ekspor', [EksportirController::class, 'homeeksportir'])->name('ekspor')->middleware('role.protect:ekspor');
 Route::get('formeksportir', [EksportirController::class, 'formeksportir'])->name('formeksportir')->middleware('role.protect:ekspor');
-Route::get('/requesteksportir', [EksportirController::class, 'requesteksportir'])->name('requesteksportir')->middleware('role.protect:ekspor');
+Route::redirect('/requesteksportir', '/eksportir/requests')->name('requesteksportir');
 
 // Eksportir Transaction Management - hanya role ekspor
 Route::middleware('role.protect:ekspor')->group(function () {
@@ -84,8 +86,6 @@ Route::middleware('role.protect:ekspor')->group(function () {
           ->name('eksportir.transactions.show');
     Route::post('/eksportir/transactions/{orderId}/update-status', [App\Http\Controllers\EksportirTransactionController::class, 'updateShippingStatus'])
           ->name('eksportir.transactions.update-status');
-    Route::post('/eksportir/transactions/{orderId}/update-payment-status', [App\Http\Controllers\EksportirTransactionController::class, 'updatePaymentStatus'])
-          ->name('eksportir.transactions.update-payment-status');
 });
 
 // ✅ RESPONSE ROUTE - MUST BE DEFINED BEFORE COMMENT ROUTES
@@ -116,10 +116,7 @@ Route::middleware('role.protect:ekspor')->group(function () {
 });
 
 // Midtrans Payment API Routes
-Route::prefix('api')->group(function () {
-    Route::post('/midtrans/token', [CheckoutController::class, 'createSnapToken'])->name('midtrans.token');
-    Route::post('/midtrans/notification', [CheckoutController::class, 'handleNotification'])->name('midtrans.notification');
-});
+Route::post('/api/midtrans/notification', [CheckoutController::class, 'handleNotification'])->name('midtrans.notification')->middleware('midtrans.signature');
 
 // Cart Routes (for authenticated importers)
 Route::middleware(['auth', 'role.protect:impor'])->group(function () {
@@ -133,18 +130,22 @@ Route::middleware(['auth', 'role.protect:impor'])->group(function () {
 
 // Checkout Routes
 Route::middleware('role.protect:impor')->group(function () {
-    Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
+    Route::redirect('/checkout', '/formimportir')->name('checkout.index');
     Route::post('/checkout/process', [CheckoutController::class, 'process'])->name('checkout.process');
-    Route::post('/checkout/create-snap-token', [CheckoutController::class, 'createSnapToken'])->name('checkout.create-token');
     Route::get('/checkout/success/{orderId?}', [CheckoutController::class, 'success'])->name('checkout.success');
     Route::get('/checkout/pending/{orderId?}', [CheckoutController::class, 'pending'])->name('checkout.pending');
     Route::get('/checkout/error/{orderId?}', [CheckoutController::class, 'error'])->name('checkout.error');
     Route::get('/checkout/status/{orderId}', [CheckoutController::class, 'getOrderStatus'])->name('checkout.status');
 });
 
+// Payment page: the controller checks that it is the buyer or a signed link (used by the app)
+Route::get('/pay/{orderId}', [PaymentController::class, 'show'])->name('payment.show');
+Route::post('/pay/{orderId}', [PaymentController::class, 'charge'])->name('payment.charge')->middleware('throttle:20,1');
+Route::get('/pay/{orderId}/status', [PaymentController::class, 'status'])->name('payment.status')->middleware('throttle:60,1');
+
 // Midtrans Webhook (tidak perlu middleware karena dipanggil dari luar)
-Route::post('/midtrans/notification', [CheckoutController::class, 'handleNotification'])->name('midtrans.webhook');
-Route::post('/midtrans/callback', [CheckoutController::class, 'handleNotification'])->name('midtrans.callback');
+Route::post('/midtrans/notification', [CheckoutController::class, 'handleNotification'])->name('midtrans.webhook')->middleware('midtrans.signature');
+Route::post('/midtrans/callback', [CheckoutController::class, 'handleNotification'])->name('midtrans.callback')->middleware('midtrans.signature');
 
 
 // Request System Routes
@@ -162,8 +163,7 @@ Route::post('/midtrans/callback', [CheckoutController::class, 'handleNotificatio
         Route::post('/eksportir/requests/{id}/reject', [RequestController::class, 'rejectRequest'])->name('eksportir.request.reject');
     });
     
-    // Common Request Routes
-    Route::delete('/requests/{id}', [RequestController::class, 'deleteRequest'])->name('request.delete');
+    Route::delete('/requests/{id}', [RequestController::class, 'deleteRequest'])->name('request.delete')->middleware('role.protect:impor');
 
 // Notification Routes
 Route::middleware('auth')->group(function () {
@@ -180,3 +180,7 @@ Route::fallback(function () {
     return response()->view('404', ['userRole' => $userRole], 404);
 });
 
+// Uploaded images that are not in public/uploads come from the bucket. No session: images need no login.
+Route::get('/uploads/{folder}/{name}', \App\Http\Controllers\UploadController::class)
+    ->where(['folder' => 'products|profiles', 'name' => '[A-Za-z0-9_-]+\.(jpe?g|png|gif)'])
+    ->withoutMiddleware('web');

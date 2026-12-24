@@ -1,0 +1,19 @@
+.ship-map { --sea: #dcebf5; --land: #f7f5ee; --coast: #b9c9d3; --lane: #7f9db3; --ink: #003355; --sailed: #186094; --halo: #ffffff; }
+html.dark .ship-map { --sea: #16283a; --land: #33475a; --coast: #48617a; --lane: #6d8aa3; --ink: #f7fafc; --sailed: #63b3ed; --halo: #16283a; }
+.ship-map-sea { background: var(--sea); border-radius: 8px; overflow: hidden; }
+.ship-map svg { display: block; width: 100%; height: clamp(260px, 42vw, 460px); }
+.ship-map .land { fill: var(--land); stroke: var(--coast); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.ship-map .lane, .ship-map .sailed { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ship-map .lane { stroke: var(--lane); stroke-width: 2px; stroke-dasharray: 2 6; }
+.ship-map .sailed { stroke: var(--sailed); stroke-width: 3px; }
+.ship-map .port { fill: var(--halo); stroke: var(--lane); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.ship-map .port.reached { fill: #eea133; stroke: var(--ink); }
+.ship-map .port-label { fill: var(--ink); font-weight: 600; font-family: inherit; opacity: 0; transition: opacity .25s;
+    paint-order: stroke; stroke: var(--halo); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.ship-map .port-label.shown { opacity: 1; }
+.ship-map .ship circle { fill: #ffffff; stroke: #003355; stroke-width: 1.5px; }
+.ship-map .ship path { fill: #003355; animation: ship-rock 2.4s ease-in-out infinite; }
+.ship-map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-top: .75rem; min-height: 3.25rem; }
+.ship-map-bar p { color: var(--ink); }
+@keyframes ship-rock { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .ship-map .ship path { animation: none; } }

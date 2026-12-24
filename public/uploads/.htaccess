@@ -1,0 +1,8 @@
+# Uploaded files are only ever images: never run them as code
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<FilesMatch "(?i)\.(php|phtml|phar|pht|php\d|cgi|pl|py|sh|asp|aspx|jsp|htaccess|html?|svg|js)(\.|$)">
+    Require all denied
+</FilesMatch>
+Options -Indexes -ExecCGI

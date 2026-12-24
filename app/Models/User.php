@@ -7,6 +7,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property int $user_id
@@ -34,7 +35,7 @@ use Filament\Panel;
  */
 class User extends Authenticatable implements FilamentUser
 {
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     protected $table = 'users';
     protected $primaryKey = 'user_id';
@@ -82,10 +83,9 @@ class User extends Authenticatable implements FilamentUser
         return $this->user_id;
     }
 
-    // Method untuk Filament - return true karena middleware sudah filter
     public function canAccessPanel(Panel $panel): bool
     {
-        return true; // Middleware AdminAccess sudah handle filtering
+        return $this->role === 'admin';
     }
 
     /**
@@ -96,12 +96,57 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(Comment::class, 'user_id', 'user_id');
     }
 
+    public function getAvatarUrlAttribute(): string
+    {
+        return $this->profile_picture
+            ? (str_starts_with($this->profile_picture, 'http') ? $this->profile_picture : asset($this->profile_picture))
+            : asset('images/default-avatar.svg');
+    }
+
+    public function isLastAdmin(): bool
+    {
+        return $this->role === 'admin' && static::where('role', 'admin')->count() <= 1;
+    }
+
+    /**
+     * Close the account. When it is part of orders, only the personal data is erased:
+     * the other party still needs the order history.
+     */
+    public function closeAccount(): bool
+    {
+        $this->tokens()->delete(); // signs the mobile app out
+        $productIds = $this->products()->pluck('product_id')->all();
+        $picture = $this->profile_picture;
+        $hasOrders = CheckoutOrder::where('user_id', $this->user_id)->exists()
+            || ($productIds && CheckoutOrder::containsProduct($productIds));
+
+        if ($hasOrders) {
+            $this->products()->update(['status' => 'archived']);
+            Cart::where('user_id', $this->user_id)->orWhereIn('product_id', $productIds)->delete();
+            $closed = $this->update([
+                'name' => 'Deleted user',
+                'email' => "deleted-{$this->user_id}@triadgo.invalid",
+                'phone' => "deleted-{$this->user_id}",
+                'password' => \Illuminate\Support\Str::random(40),
+                'profile_picture' => null,
+            ]);
+        } else {
+            $closed = (bool) $this->delete();
+        }
+
+        if ($closed) {
+            app(\App\Services\Uploads::class)->delete($picture);
+        }
+
+        return $closed;
+    }
+
     /**
      * Relationship with checkout orders
      */
     public function checkoutOrders()
     {
-        return $this->hasMany(CheckoutOrder::class);
+        return $this->hasMany(CheckoutOrder::class, 'user_id', 'user_id');
     }
 
     /**

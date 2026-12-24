@@ -9,13 +9,8 @@
     <title>My Profile | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <!-- Dark Mode Script -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <script>
         tailwind.config = {
@@ -68,28 +63,14 @@
             transform: translateY(0);
         }
 
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
         
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
         
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
         
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
     </style>
 </head>
 
 <body class="home-bg min-h-screen flex flex-col dark:bg-slate-900">
-    <!-- Header/Navbar -->
-    
+    @include(Auth::user()->role === 'ekspor' ? 'layouts.navbarekspor' : (Auth::user()->role === 'impor' ? 'layouts.navbarimportir' : 'layouts.navbarguest'))
 
     <!-- Main Content -->
     <main class="flex-1 container mx-auto px-6 py-16">
@@ -150,7 +131,7 @@
                         <div class="flex flex-col md:flex-row items-center gap-6 mb-8">
                             <div class="relative">
                                 <img id="profileImage" 
-                                     src="{{ $user->profile_picture ? asset($user->profile_picture) : 'https://randomuser.me/api/portraits/' . ($user->role === 'impor' ? 'men' : 'women') . '/' . ($user->user_id % 100) . '.jpg' }}" 
+                                     src="{{ $user->avatar_url }}"
                                      alt="Profile" 
                                      class="w-32 h-32 rounded-full object-cover border-4 border-blue-200 dark:border-blue-600">
                                 <div id="edit-profile-overlay" class="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center opacity-0 cursor-pointer hidden">
@@ -163,7 +144,7 @@
                             </div>
                             <div class="text-center md:text-left">
                                 <h3 class="text-2xl font-bold text-gray-900 dark:text-white" id="displayName">{{ $user->name }}</h3>
-                                <p class="text-gray-600 dark:text-gray-400" id="displayRole">{{ ucfirst($user->role) }}</p>
+                                <p class="text-gray-600 dark:text-gray-400" id="displayRole">{{ ['ekspor' => 'Exporter', 'impor' => 'Importer', 'admin' => 'Admin'][$user->role] ?? ucfirst($user->role) }}</p>
                                 <p class="text-gray-500 dark:text-gray-500" id="displayLocation">{{ $user->country }}</p>
                             </div>
                         </div>
@@ -183,13 +164,18 @@
                                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Email Address</label>
                                     <input type="email" id="email" value="{{ $user->email }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white cursor-not-allowed" readonly>
                                 </div>
+                                <div id="passwordField" class="hidden">
+                                    <label for="current_password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Current Password (needed to change your email)</label>
+                                    <input type="password" id="current_password" autocomplete="current-password" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md" readonly>
+                                </div>
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Phone</label>
                                     <input type="tel" id="phone" value="{{ $user->phone }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white cursor-not-allowed" readonly>
                                 </div>
                                 <div class="md:col-span-2">
                                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Country</label>
-                                    <input type="text" id="country" value="{{ $user->country }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white cursor-not-allowed" readonly>
+                                    <input type="text" id="country" list="countries" value="{{ $user->country }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white cursor-not-allowed" readonly>
+                                    <datalist id="countries">@foreach (\App\Services\SeaRoute::countries() as $country)<option value="{{ $country }}">@endforeach</datalist>
                                 </div>
                             </form>
                         </div>
@@ -214,7 +200,7 @@
     <!-- Footer -->
     <footer class="bg-blue-800 dark:bg-slate-900 text-blue-100 py-6 mt-20">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -236,359 +222,71 @@
     </footer>
 
     <script>
-        // Store original values for reset functionality
-        let originalValues = {
-            name: '{{ $user->name }}',
-            email: '{{ $user->email }}',
-            phone: '{{ $user->phone }}',
-            country: '{{ $user->country }}'
-        };
+        const fields = ['name', 'email', 'phone', 'country'].map((id) => document.getElementById(id));
+        const password = document.getElementById('current_password');
+        let saved = Object.fromEntries(fields.map((field) => [field.id, field.value]));
 
-        // Dark Mode Toggle
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
+        const togglePassword = () => document.getElementById('passwordField').classList.toggle('hidden', fields[1].value === saved.email);
+        fields[1].addEventListener('input', togglePassword);
 
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                if (darkModeToggle) darkModeToggle.checked = true;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(1.25rem)';
-                    darkModeThumb.style.backgroundColor = '#003355';
-                    darkModeThumb.style.borderColor = '#003355';
-                }
-            } else {
-                if (darkModeToggle) darkModeToggle.checked = false;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(0)';
-                    darkModeThumb.style.backgroundColor = '#fff';
-                    darkModeThumb.style.borderColor = '#ccc';
-                }
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', () => {
-                htmlElement.classList.toggle('dark');
-                if (htmlElement.classList.contains('dark')) {
-                    localStorage.setItem('darkMode', 'enabled');
-                } else {
-                    localStorage.setItem('darkMode', 'disabled');
-                }
-                updateDarkModeSwitch();
+        function setEditing(editing) {
+            [...fields, password].forEach((input) => {
+                input.readOnly = !editing;
+                input.classList.toggle('cursor-not-allowed', !editing);
             });
-        }
-
-        // Profile Edit Functions
-        function toggleEdit() {
-            const form = document.getElementById('profileForm');
-            const inputs = form.querySelectorAll('input');
-            const editBtn = document.getElementById('edit-profile-btn');
-            const actions = document.getElementById('profile-actions');
+            password.value = '';
+            document.getElementById('edit-profile-btn').classList.toggle('hidden', editing);
+            document.getElementById('profile-actions').classList.toggle('hidden', !editing);
             const overlay = document.getElementById('edit-profile-overlay');
-            
-            inputs.forEach(input => {
-                if (input.hasAttribute('readonly')) {
-                    input.removeAttribute('readonly');
-                    input.classList.remove('bg-gray-50', 'dark:bg-gray-700', 'cursor-not-allowed');
-                    input.classList.add('bg-white', 'dark:bg-gray-600');
-                } else {
-                    input.setAttribute('readonly', true);
-                    input.classList.add('bg-gray-50', 'dark:bg-gray-700', 'cursor-not-allowed');
-                    input.classList.remove('bg-white', 'dark:bg-gray-600');
-                }
-            });
-            
-            editBtn.classList.toggle('hidden');
-            actions.classList.toggle('hidden');
-            overlay.classList.toggle('hidden');
-            overlay.classList.toggle('opacity-0');
+            overlay.classList.toggle('hidden', !editing);
+            overlay.classList.toggle('opacity-0', !editing);
+            togglePassword();
         }
+        const toggleEdit = () => setEditing(true);
 
         function cancelEdit() {
-            // Reset form values to original
-            document.getElementById('name').value = originalValues.name;
-            document.getElementById('email').value = originalValues.email;
-            document.getElementById('phone').value = originalValues.phone;
-            document.getElementById('country').value = originalValues.country;
-            
-            toggleEdit();
+            fields.forEach((field) => { field.value = saved[field.id]; });
+            setEditing(false);
         }
 
         function saveProfile() {
-            const isDark = document.documentElement.classList.contains('dark');
-            
-            // Get form data
-            const formData = {
-                name: document.getElementById('name').value,
-                email: document.getElementById('email').value,
-                phone: document.getElementById('phone').value,
-                country: document.getElementById('country').value,
-                _token: document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            };
-
-            // Validate required fields
-            if (!formData.name || !formData.email || !formData.phone || !formData.country) {
-                Swal.fire({
-                    title: 'Validation Error',
-                    text: 'Please fill in all required fields.',
-                    icon: 'error',
-                    background: isDark ? '#374151' : '#ffffff',
-                    didOpen: () => {
-                        const popup = Swal.getPopup();
-                        if (isDark) popup.classList.add('swal2-dark');
-                    }
-                });
-                return;
-            }
-
-            Swal.fire({
-                title: 'Save Changes?',
-                text: "Do you want to save your profile changes?",
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonColor: '#2563eb',
-                cancelButtonColor: '#6b7280',
-                confirmButtonText: 'Save Changes',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    // Show loading
-                    Swal.fire({
-                        title: 'Saving...',
-                        text: 'Please wait while we update your profile.',
-                        allowOutsideClick: false,
-                        didOpen: () => {
-                            Swal.showLoading();
-                        }
-                    });
-
-                    // Send AJAX request
-                    fetch('{{ route("user.profile.update") }}', {
-                        method: 'PUT',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': formData._token
-                        },
-                        body: JSON.stringify(formData)
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            // Update original values
-                            originalValues = {
-                                name: formData.name,
-                                email: formData.email,
-                                phone: formData.phone,
-                                country: formData.country
-                            };
-
-                            // Update display values
-                            document.getElementById('displayName').textContent = formData.name;
-                            document.getElementById('displayLocation').textContent = formData.country;
-
-                            const isDarkSuccess = document.documentElement.classList.contains('dark');
-                            
-                            Swal.fire({
-                                title: 'Saved!',
-                                text: 'Your profile has been updated successfully.',
-                                icon: 'success',
-                                background: isDarkSuccess ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDarkSuccess) popup.classList.add('swal2-dark');
-                                }
-                            });
-                            
-                            toggleEdit();
-                        } else {
-                            Swal.fire({
-                                title: 'Error!',
-                                text: data.message || 'Failed to update profile.',
-                                icon: 'error',
-                                background: isDark ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDark) popup.classList.add('swal2-dark');
-                                }
-                            });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        Swal.fire({
-                            title: 'Error!',
-                            text: 'Something went wrong. Please try again.',
-                            icon: 'error',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    });
-                }
-            });
+            const values = Object.fromEntries(fields.map((field) => [field.id, field.value.trim()]));
+            if (Object.values(values).some((value) => !value)) return site.error('Please fill in all fields.');
+            site.send(@js(route('user.profile.update')), { ...values, current_password: password.value || null }, 'PUT').then(() => {
+                saved = values;
+                document.getElementById('displayName').textContent = values.name;
+                document.getElementById('displayLocation').textContent = values.country;
+                setEditing(false);
+                site.success('Your profile has been updated.');
+            }).catch((error) => site.error(error.message));
         }
 
-        // Upload Profile Picture Function
         function uploadProfilePicture(input) {
-            if (input.files && input.files[0]) {
-                const formData = new FormData();
-                formData.append('profile_picture', input.files[0]);
-                formData.append('_token', document.querySelector('meta[name="csrf-token"]').getAttribute('content'));
-
-                // Show loading
-                Swal.fire({
-                    title: 'Uploading...',
-                    text: 'Please wait while we upload your profile picture.',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-
-                fetch('{{ route("user.profile.upload") }}', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        document.getElementById('profileImage').src = data.profile_picture_url;
-                        
-                        const isDark = document.documentElement.classList.contains('dark');
-                        Swal.fire({
-                            title: 'Success!',
-                            text: 'Profile picture updated successfully.',
-                            icon: 'success',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    } else {
-                        const isDark = document.documentElement.classList.contains('dark');
-                        Swal.fire({
-                            title: 'Error!',
-                            text: data.message || 'Failed to upload profile picture.',
-                            icon: 'error',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    const isDark = document.documentElement.classList.contains('dark');
-                    Swal.fire({
-                        title: 'Error!',
-                        text: 'Something went wrong. Please try again.',
-                        icon: 'error',
-                        background: isDark ? '#374151' : '#ffffff',
-                        didOpen: () => {
-                            const popup = Swal.getPopup();
-                            if (isDark) popup.classList.add('swal2-dark');
-                        }
-                    });
-                });
-            }
+            if (!input.files[0]) return;
+            const body = new FormData();
+            body.append('profile_picture', input.files[0]);
+            fetch(@js(route('user.profile.upload')), {
+                method: 'POST', body,
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+            }).then((response) => response.json()).then((data) => {
+                if (!data.success) throw new Error(data.message);
+                document.getElementById('profileImage').src = data.profile_picture_url;
+                site.success('Your profile picture has been updated.');
+            }).catch((error) => site.error(error.message || 'The picture could not be uploaded.')).finally(() => { input.value = ''; });
         }
 
         function deleteAccount() {
-            const isDark = document.documentElement.classList.contains('dark');
-            
             Swal.fire({
-                title: 'Delete Account?',
-                text: "This action cannot be undone! All your data will be permanently deleted.",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#6b7280',
-                confirmButtonText: 'Yes, delete my account!',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    // Show loading
-                    Swal.fire({
-                        title: 'Deleting...',
-                        text: 'Please wait while we delete your account.',
-                        allowOutsideClick: false,
-                        didOpen: () => {
-                            Swal.showLoading();
-                        }
-                    });
-
-                    // Send AJAX request
-                    fetch('{{ route("user.profile.delete") }}', {
-                        method: 'DELETE',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                        }
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            const isDarkSuccess = document.documentElement.classList.contains('dark');
-                            
-                            Swal.fire({
-                                title: 'Account Deleted!',
-                                text: 'Your account has been deleted successfully.',
-                                icon: 'success',
-                                background: isDarkSuccess ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDarkSuccess) popup.classList.add('swal2-dark');
-                                }
-                            }).then(() => {
-                                window.location.href = '{{ route("homepage") }}';
-                            });
-                        } else {
-                            Swal.fire({
-                                title: 'Error!',
-                                text: data.message || 'Failed to delete account.',
-                                icon: 'error',
-                                background: isDark ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDark) popup.classList.add('swal2-dark');
-                                }
-                            });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        Swal.fire({
-                            title: 'Error!',
-                            text: 'Something went wrong. Please try again.',
-                            icon: 'error',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    });
-                }
+                title: 'Delete your account?',
+                text: 'This cannot be undone. Your products are taken offline and your personal data is removed. Enter your password to confirm.',
+                icon: 'warning', input: 'password', inputAttributes: { autocomplete: 'current-password' },
+                showCancelButton: true, confirmButtonText: 'Delete My Account', confirmButtonColor: '#d33',
+                inputValidator: (value) => (value ? undefined : 'Enter your password'),
+            }).then(({ isConfirmed, value }) => {
+                if (!isConfirmed) return;
+                site.send(@js(route('user.profile.delete')), { current_password: value }, 'DELETE')
+                    .then(() => { location.href = @js(route('homepage')); })
+                    .catch((error) => site.error(error.message));
             });
         }
 

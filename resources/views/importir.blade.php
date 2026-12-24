@@ -14,33 +14,6 @@
             font-family: poppins, sans-serif;
         }
 
-        /* Carousel Animation Styles */
-        .product-carousel {
-            position: relative;
-            overflow: hidden;
-        }
-
-        .product-slide {
-            opacity: 0;
-            transform: translateX(100%);
-            transition: all 0.6s ease-in-out;
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-        }
-
-        .product-slide.active {
-            opacity: 1;
-            transform: translateX(0);
-            position: relative;
-        }
-
-        .product-slide.prev {
-            opacity: 0;
-            transform: translateX(-100%);
-        }
-
         /* Fade animation for individual products */
         .product-card {
             animation: fadeInUp 0.6s ease-out;
@@ -64,10 +37,11 @@
             height: 4px;
             background: linear-gradient(90deg, #f59e0b, #d97706);
             border-radius: 2px;
-            transition: width 5s linear;
+            transition: none;
         }
 
         .progress-bar.active {
+            transition: width 5s linear;
             width: 100%;
         }
 
@@ -121,26 +95,11 @@
             color: #90cdf4 !important;
         }
 
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
     </style>
 
     <script src="https://cdn.tailwindcss.com">
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -165,32 +124,32 @@
             },
         }
     </script>
+    @include('layouts.theme')
 </head>
 
-<body class="home-bg"></body>
+<body class="home-bg">
 <section id="home">
 
     @include('layouts.navbarimportir')
 
     <section class="flex container mx-auto px-6 md:px-12 py-16  flex-col md:flex-row items-center">
-        <div class="md:w-1/2 text-center md:text-left ml-12 mr-6">
-            <h2 class="text-4xl font-extrabold text-blue-900 mb-6 ml-6 leading-tight fade-in-up">
+        <div class="md:w-1/2 text-center md:text-left md:mr-10">
+            <h2 class="text-4xl font-extrabold text-blue-900 mb-6 leading-tight fade-in-up">
                 <span class="text-amber-500">Hello Importer !</span> <br>Welcome to TriadGO Import Hub
             </h2>
 
-            <p class="text-lg text-justify text-blue-700 mb-8 ml-6 max-w-xl fade-in-up" style="animation-delay:0.4s">
+            <p class="text-lg text-blue-700 mb-8 max-w-xl fade-in-up" style="animation-delay:0.4s">
                 Find the best solution for your import needs. We provide a platform that makes it easy for you to
                 conduct international transactions safely and efficiently.
             </p>
             <a href="{{ route('catalog') }}"
-                class="inline-block bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-8 ml-4 rounded-md shadow-md fade-in-up"
+                class="inline-block bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-8 rounded-md shadow-md fade-in-up"
                 style="animation-delay:0.6s">
                 Find Products here
             </a>
         </div>
-        <div class="mt-10 fade-in-up">
-            <img src="https://ik.imagekit.io/hplmjgnnw/containershipV2%20(1).png?updatedAt=1748035307076"
-                alt="Impor photo" class="floating-img ml-6 w-[500px] h-auto" />
+        <div class="w-full md:w-1/2 min-w-0 mt-10 md:mt-0">
+            <x-ship-map :voyages="$voyages" />
         </div>
     </section>
 
@@ -299,7 +258,7 @@
                             @foreach ($chunk as $product)
                                 <!-- FIXED: Product Card dengan Background yang Proper -->
                                 <div
-                                    class="product-card shadow-lg rounded-xl p-6 max-w-md mx-auto transform transition-all duration-300 hover:scale-105 border dark:border-gray-600">
+                                    class="product-card shadow-lg rounded-xl p-6 border border-gray-200 dark:border-gray-600">
                                     <div class="text-center">
                                         <h5 class="text-xl font-bold mb-3 line-clamp-2">{{ $product->product_name }}
                                         </h5>
@@ -309,7 +268,7 @@
                                                 alt="{{ $product->product_name }}"
                                                 class="w-32 h-32 mx-auto object-cover rounded-lg shadow-md mb-4" />
                                         @else
-                                            <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                                            <img src="{{ asset('images/no-image.svg') }}"
                                                 alt="No Image"
                                                 class="w-32 h-32 mx-auto object-cover rounded-lg shadow-md mb-4" />
                                         @endif
@@ -374,9 +333,9 @@
 
                 <!-- Carousel Controls -->
                 @if ($productChunks->count() > 1)
-                    <div class="flex justify-center mt-8 space-x-2">
+                    <div class="col-start-1 flex justify-center mt-8 space-x-2">
                         @foreach ($productChunks as $index => $chunk)
-                            <button
+                            <button type="button" aria-label="Show products {{ $index + 1 }}"
                                 class="carousel-dot w-3 h-3 rounded-full transition-all duration-300 {{ $index === 0 ? 'bg-amber-500' : 'bg-gray-300' }}"
                                 data-slide="{{ $index }}" onclick="goToSlide({{ $index }})">
                             </button>
@@ -391,7 +350,7 @@
                     <!-- Sample Product 1 -->
                     <div class="product-card bg-white dark:bg-gray-800 shadow-lg rounded-xl p-6 max-w-md mx-auto">
                         <h5 class="text-xl font-bold text-amber-500 mb-3">No Products Available</h5>
-                        <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                        <img src="{{ asset('images/no-image.svg') }}"
                             alt="" class="w-32 h-32 mx-auto rounded-lg shadow-md mb-4" />
                         <p class="text-sm text-blue-700 dark:text-blue-300 mb-4">
                             Currently no approved products are available. You can request specific products from
@@ -421,7 +380,7 @@
 
     <footer class="bg-blue-800 text-blue-100 py-6 mt-auto">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6 wiggle" fill="currentColor"
@@ -452,47 +411,6 @@
 </section>
 
 <script>
-    const isDarkMode = document.documentElement.classList.contains('dark');
-
-    const darkModeToggle = document.getElementById('darkModeToggle');
-    const darkModeThumb = document.getElementById('darkModeThumb');
-    const htmlElement = document.documentElement;
-
-    function updateDarkModeSwitch() {
-        if (htmlElement.classList.contains('dark')) {
-            if (darkModeToggle) darkModeToggle.checked = true;
-            if (darkModeThumb) {
-                darkModeThumb.style.transform = 'translateX(1.25rem)';
-                darkModeThumb.style.backgroundColor = '#003355';
-                darkModeThumb.style.borderColor = '#003355';
-            }
-        } else {
-            if (darkModeToggle) darkModeToggle.checked = false;
-            if (darkModeThumb) {
-                darkModeThumb.style.transform = 'translateX(0)';
-                darkModeThumb.style.backgroundColor = '#fff';
-                darkModeThumb.style.borderColor = '#ccc';
-            }
-        }
-    }
-
-    if (localStorage.getItem('darkMode') === 'enabled') {
-        htmlElement.classList.add('dark');
-    }
-
-    updateDarkModeSwitch();
-
-    if (darkModeToggle) {
-        darkModeToggle.addEventListener('change', () => {
-            htmlElement.classList.toggle('dark');
-            if (htmlElement.classList.contains('dark')) {
-                localStorage.setItem('darkMode', 'enabled');
-            } else {
-                localStorage.setItem('darkMode', 'disabled');
-            }
-            updateDarkModeSwitch();
-        });
-    }
 
     // Product Carousel Logic
     let currentSlide = 0;
@@ -613,133 +531,6 @@
         checkSlide();
     });
 
-    // Sidebar mobile
-    const sidebar = document.getElementById('mobileSidebar');
-    const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-    const closeSidebarBtn = document.getElementById('closeSidebar');
-
-    if (openSidebarBtn && closeSidebarBtn) {
-        openSidebarBtn.addEventListener('click', function() {
-            sidebar.classList.remove('hidden');
-        });
-
-        closeSidebarBtn.addEventListener('click', function() {
-            sidebar.classList.add('hidden');
-        });
-
-        // Tutup sidebar jika klik di luar sidebar
-        sidebar.addEventListener('click', function(e) {
-            if (e.target === sidebar) {
-                sidebar.classList.add('hidden');
-            }
-        });
-
-        // Scroll to section dari sidebar
-        sidebar.querySelectorAll('a[href^="#"]').forEach(link => {
-            link.addEventListener('click', function(event) {
-                event.preventDefault();
-                sidebar.classList.add('hidden');
-                const targetId = this.getAttribute('href').substring(1);
-                scrollToSectionWithSlide(targetId);
-            });
-        });
-    }
-
-    // SweetAlert2 Logout Desktop
-    document.getElementById('logoutBtn')?.addEventListener('click', function(e) {
-        Swal.fire({
-            title: 'Logout?',
-            text: "Are you sure you want to logout?",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#eea133',
-            confirmButtonText: 'Logout',
-            customClass: {
-                popup: 'bg-white dark:bg-red-600',
-                title: 'text-black dark:text-white',
-                content: 'text-black dark:text-white',
-                confirmButton: 'text-white',
-                cancelButton: 'text-white'
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('logoutForm').submit();
-            }
-        });
-    });
-
-    // SweetAlert2 Logout Mobile
-    document.getElementById('logoutBtnMobile')?.addEventListener('click', function(e) {
-        Swal.fire({
-            title: 'Logout?',
-            text: "Are you sure you want to logout?",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#eea133',
-            confirmButtonText: 'Logout',
-            customClass: {
-                popup: 'bg-white dark:bg-red-600',
-                title: 'text-black dark:text-white',
-                content: 'text-black dark:text-white',
-                confirmButton: 'text-white',
-                cancelButton: 'text-white'
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('logoutForm').submit();
-            }
-        });
-    });
-
-    // SweetAlert2 Logout Desktop
-    document.getElementById('logoutBtn')?.addEventListener('click', function(e) {
-        const isDark = document.documentElement.classList.contains('dark');
-
-        Swal.fire({
-            title: 'Logout?',
-            text: "Are you sure you want to logout?",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#eea133',
-            confirmButtonText: 'Logout',
-            background: isDark ? '#374151' : '#ffffff',
-            didOpen: () => {
-                const popup = Swal.getPopup();
-                if (isDark) popup.classList.add('swal2-dark');
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('logoutForm').submit();
-            }
-        });
-    });
-
-    // SweetAlert2 Logout Mobile
-    document.getElementById('logoutBtnMobile')?.addEventListener('click', function(e) {
-        const isDark = document.documentElement.classList.contains('dark');
-
-        Swal.fire({
-            title: 'Logout?',
-            text: "Are you sure you want to logout?",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#eea133',
-            confirmButtonText: 'Logout',
-            background: isDark ? '#374151' : '#ffffff',
-            didOpen: () => {
-                const popup = Swal.getPopup();
-                if (isDark) popup.classList.add('swal2-dark');
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('logoutForm').submit();
-            }
-        });
-    });
 </script>
 </body>
 

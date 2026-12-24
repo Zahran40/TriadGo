@@ -3,7 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Services\ImageOptimizer;
+use App\Services\Uploads;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 /**
  * @property int $product_id
@@ -26,6 +30,9 @@ class Product extends Model
     use HasFactory;
 
     protected $primaryKey = 'product_id';
+
+    // Ready to use in JSON for the website and the mobile app
+    protected $appends = ['image_url'];
 
     protected $fillable = [
         'user_id',
@@ -57,6 +64,13 @@ class Product extends Model
                 $product->product_sku = static::generateSKU();
             }
         });
+
+        // Runs for every way an admin can review a product
+        static::updated(function ($product) {
+            if ($product->wasChanged('status') && in_array($product->status, ['approved', 'rejected'])) {
+                $product->notifyReviewResult();
+            }
+        });
     }
 
     /**
@@ -81,6 +95,70 @@ class Product extends Model
         return 'TD-' . $newNumber;
     }
 
+    private function notifyReviewResult(): void
+    {
+        Notification::createNotification(
+            $this->user_id,
+            $this->status === 'approved' ? 'Product Approved' : 'Product Rejected',
+            $this->status === 'approved'
+                ? "\"{$this->product_name}\" is now visible in the catalog."
+                : "\"{$this->product_name}\" was not approved. Please check the product information.",
+            Notification::TYPE_PRODUCT_STATUS,
+            $this->product_id,
+            'product'
+        );
+
+        if ($this->status !== 'approved') {
+            return;
+        }
+
+        // Importers whose request led to this product can only open it from now on
+        ProductRequest::where('product_id', $this->product_id)->get()
+            ->each(fn ($request) => Notification::createNotification(
+                $request->importir_user_id,
+                'Requested Product Available',
+                "\"{$this->product_name}\" may match your request: \"{$request->request_text}\"",
+                Notification::TYPE_PRODUCT_ADDED,
+                $this->product_id,
+                'product'
+            ));
+    }
+
+    public function getImageUrlAttribute(): string
+    {
+        if (!$this->product_image) {
+            return asset('images/no-image.svg');
+        }
+
+        return str_starts_with($this->product_image, 'http') ? $this->product_image : asset($this->product_image);
+    }
+
+    /**
+     * Save an uploaded product image and return the path for product_image
+     */
+    public static function storeImage(UploadedFile $image, int $userId): string
+    {
+        $name = 'product_' . $userId . '_' . time() . '_' . Str::random(6) . '.' . $image->extension();
+
+        return app(Uploads::class)->store($image, 'products', $name, ImageOptimizer::PRODUCT_MAX_SIDE);
+    }
+
+    /**
+     * Delete the product, or archive it when it is part of an order (order history needs it)
+     */
+    public function removeFromSale(): bool
+    {
+        if (CheckoutOrder::containsProduct([$this->product_id])) {
+            Cart::where('product_id', $this->product_id)->delete();
+
+            return $this->update(['status' => 'archived']);
+        }
+
+        app(Uploads::class)->delete($this->product_image);
+
+        return (bool) $this->delete();
+    }
+
     public function scopeByStatus($query, $status)
     {
         return $query->where('status', $status);
@@ -95,7 +173,7 @@ class Product extends Model
             'pending' => 'bg-yellow-100 text-yellow-800',
             'approved' => 'bg-green-100 text-green-800',
             'rejected' => 'bg-red-100 text-red-800',
-
+            'archived' => 'bg-gray-100 text-gray-800',
         ];
 
         return $statusColors[$this->status] ?? 'bg-gray-100 text-gray-800';

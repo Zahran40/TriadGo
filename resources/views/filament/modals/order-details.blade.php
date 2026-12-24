@@ -35,7 +35,7 @@
             <div class="space-y-3">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Full Name</label>
-                    <p class="mt-1 text-sm text-gray-900 dark:text-white">{{ $order->first_name }} {{ $order->last_name }}</p>
+                    <p class="mt-1 text-sm text-gray-900 dark:text-white">{{ $order->name }}</p>
                 </div>
 
                 <div>
@@ -180,7 +180,7 @@
             @foreach($order->cart_items as $item)
             <div class="flex justify-between items-center py-2 border-b border-gray-100 dark:border-gray-700 last:border-b-0">
                 <div class="flex-1">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ $item['name'] ?? 'Unknown Product' }}</p>
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ $item['product_name'] ?? $item['name'] ?? 'Unknown Product' }}</p>
                     <p class="text-xs text-gray-500 dark:text-gray-400">Qty: {{ $item['quantity'] ?? 1 }}</p>
                 </div>
                 <div class="text-right">

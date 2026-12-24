@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\CheckoutOrder;
+use App\Models\Notification;
 use App\Models\Product;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 
 class EksportirTransactionController extends Controller
 {
@@ -54,7 +54,7 @@ class EksportirTransactionController extends Controller
             });
         }
         
-        $orders = $query->paginate(10);
+        $orders = $query->paginate(10)->withQueryString();
         
         // Calculate payment status counts and shipping status counts
         $paymentStatusCounts = $this->countOrdersByStatus($eksportirOrders, 'status', ['pending', 'paid', 'failed', 'cancelled']);
@@ -71,197 +71,97 @@ class EksportirTransactionController extends Controller
      */
     public function show($orderId)
     {
-        $eksportir = Auth::user();
-        
-        // Get eksportir's product IDs
-        $productIds = Product::where('user_id', $eksportir->user_id)
-                            ->pluck('product_id')
-                            ->toArray();
-        
-        $order = CheckoutOrder::where('order_id', $orderId)
-                              ->firstOrFail();
-                              
-        // Sync status with Midtrans API if it is pending
+        [$order, $eksportirItems] = $this->findSoldOrder($orderId);
         $order->syncPaymentWithMidtrans();
-        
-        if ($order->status !== 'paid') {
-            abort(403, 'Order ini belum dibayar (status: ' . $order->status . ').');
-        }
-        
-        // Verify this order contains eksportir's products
-        $hasEksportirProducts = false;
-        $eksportirItems = [];
-        
-        if ($order->cart_items && is_array($order->cart_items)) {
-            foreach ($order->cart_items as $item) {
-                if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                    $hasEksportirProducts = true;
-                    $eksportirItems[] = $item;
-                }
-            }
-        }
-        
-        if (!$hasEksportirProducts) {
-            abort(403, 'You do not have products in this order.');
-        }
-        
+
         return view('eksportir.transactions.show', compact('order', 'eksportirItems'));
     }
-    
+
     /**
-     * Update shipping status
+     * Move the shipping status one or more steps forward. Only possible for paid orders;
+     * the payment status itself is only ever set by Midtrans (or an admin).
      */
     public function updateShippingStatus(Request $request, $orderId)
     {
         $request->validate([
             'shipping_status' => 'required|string|in:processing,shipped,in_transit,delivered',
+            'port' => 'nullable|string|max:5',
             'reason' => 'nullable|string|max:255'
         ]);
-        
-        $eksportir = Auth::user();
-        
-        // Verify eksportir has products in this order
-        $productIds = Product::where('user_id', $eksportir->user_id)
-                            ->pluck('product_id')
-                            ->toArray();
-        
-        $order = CheckoutOrder::where('order_id', $orderId)
-                              ->firstOrFail();
-        
-        // Verify order contains eksportir's products
-        $hasEksportirProducts = false;
-        if ($order->cart_items && is_array($order->cart_items)) {
-            foreach ($order->cart_items as $item) {
-                if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                    $hasEksportirProducts = true;
-                    break;
-                }
-            }
-        }
-        
-        if (!$hasEksportirProducts) {
+
+        [$order] = $this->findSoldOrder($orderId);
+
+        if ($order->status !== 'paid') {
             return response()->json([
                 'success' => false,
-                'message' => 'You do not have products in this order.'
-            ], 403);
+                'message' => 'The order has not been paid yet, so it cannot be shipped.'
+            ], 422);
         }
 
-        // Validate forward-only status progression
-        $statusOrder = ['processing', 'shipped', 'in_transit', 'delivered'];
-        $currentStatusIndex = array_search($order->shipping_status, $statusOrder);
-        $newStatusIndex = array_search($request->shipping_status, $statusOrder);
-        
-        if ($newStatusIndex <= $currentStatusIndex) {
+        $reason = $request->reason ?: 'Status updated by exporter ' . Auth::user()->name;
+
+        // The ship arrived at the next port: it can still be "in transit", only the place changes
+        if ($request->filled('port')) {
+            if (!in_array($order->shipping_status, ['shipped', 'in_transit'])) {
+                return response()->json(['success' => false, 'message' => 'The ship has not departed yet.'], 422);
+            }
+
+            $order->arriveAtPort($request->port, $reason);
+            $voyage = $order->voyage();
+            $port = $voyage['ports'][$voyage['current']];
+
+            Notification::createNotification(
+                $order->user_id,
+                "Ship arrived at {$port['name']}",
+                "Order {$order->order_id} is now at {$port['name']}, {$port['country']} (port " . ($voyage['current'] + 1) . ' of ' . count($voyage['ports']) . ').',
+                Notification::TYPE_ORDER_STATUS,
+                $order->order_id,
+                'order'
+            );
+
+            return response()->json(['success' => true, 'message' => "Arrival at {$port['name']} reported.", 'new_status' => $order->shipping_status]);
+        }
+
+        // "pending" is the state before processing
+        $steps = ['pending', 'processing', 'shipped', 'in_transit', 'delivered'];
+
+        if (array_search($request->shipping_status, $steps) <= array_search($order->shipping_status, $steps)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Status pengiriman hanya dapat diubah maju, tidak dapat mundur ke status sebelumnya.'
-            ], 400);
+                'message' => 'The shipping status can only move forward.'
+            ], 422);
         }
-        
-        try {
-            $reason = $request->reason ?: "Status updated by eksportir {$eksportir->name}";
-            $order->updateShippingStatus($request->shipping_status, $reason);
-            
-            Log::info('Shipping status updated by eksportir', [
-                'order_id' => $orderId,
-                'eksportir_id' => $eksportir->user_id,
-                'eksportir_name' => $eksportir->name,
-                'old_status' => $order->getOriginal('shipping_status'),
-                'new_status' => $request->shipping_status,
-                'reason' => $reason
-            ]);
-            
-            return response()->json([
-                'success' => true,
-                'message' => 'Status pengiriman berhasil diperbarui.',
-                'new_status' => $request->shipping_status
-            ]);
-            
-        } catch (\Exception $e) {
-            Log::error('Error updating shipping status', [
-                'order_id' => $orderId,
-                'eksportir_id' => $eksportir->user_id,
-                'error' => $e->getMessage()
-            ]);
-            
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat memperbarui status.'
-            ], 500);
-        }
+
+        $order->updateShippingStatus($request->shipping_status, $reason);
+
+        Notification::createNotification(
+            $order->user_id,
+            'Order ' . $order->shipping_label,
+            "Your order {$order->order_id} is now: {$order->shipping_label}.",
+            Notification::TYPE_ORDER_STATUS,
+            $order->order_id,
+            'order'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Shipping status updated.',
+            'new_status' => $order->shipping_status
+        ]);
     }
-    
+
     /**
-     * Update payment status for eksportir's orders
+     * The order plus the items in it that this exporter sold; 404 when they sold none
      */
-    public function updatePaymentStatus(Request $request, $orderId)
+    private function findSoldOrder(string $orderId): array
     {
-        $request->validate([
-            'payment_status' => 'required|string|in:pending,paid,failed,cancelled',
-            'reason' => 'nullable|string|max:255'
-        ]);
-
-        $eksportir = Auth::user();
-        
-        // Verify eksportir has products in this order
-        $productIds = Product::where('user_id', $eksportir->user_id)
-                            ->pluck('product_id')
-                            ->toArray();
-        
         $order = CheckoutOrder::where('order_id', $orderId)->firstOrFail();
-        
-        // Verify order contains eksportir's products
-        $hasEksportirProducts = false;
-        if ($order->cart_items && is_array($order->cart_items)) {
-            foreach ($order->cart_items as $item) {
-                if (isset($item['product_id']) && in_array($item['product_id'], $productIds)) {
-                    $hasEksportirProducts = true;
-                    break;
-                }
-            }
-        }
-        
-        if (!$hasEksportirProducts) {
-            return response()->json([
-                'success' => false,
-                'message' => 'You do not have products in this order.'
-            ], 403);
-        }
+        $items = $order->itemsSoldBy(Auth::user());
+        abort_if($items === [], 404);
 
-        try {
-            $oldStatus = $order->status;
-            $order->status = $request->payment_status;
-            $order->save();
-            
-            Log::info('Payment status updated by eksportir', [
-                'order_id' => $orderId,
-                'eksportir_id' => $eksportir->user_id,
-                'eksportir_name' => $eksportir->name,
-                'old_status' => $oldStatus,
-                'new_status' => $request->payment_status,
-                'reason' => $request->reason ?: "Status updated by eksportir {$eksportir->name}"
-            ]);
-            
-            return response()->json([
-                'success' => true,
-                'message' => 'Status pembayaran berhasil diperbarui.',
-                'new_status' => $request->payment_status
-            ]);
-            
-        } catch (\Exception $e) {
-            Log::error('Error updating payment status', [
-                'order_id' => $orderId,
-                'eksportir_id' => $eksportir->user_id,
-                'error' => $e->getMessage()
-            ]);
-            
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat memperbarui status pembayaran.'
-            ], 500);
-        }
+        return [$order, $items];
     }
-    
+
     /**
      * Check whether an order contains at least one of the given product IDs
      */

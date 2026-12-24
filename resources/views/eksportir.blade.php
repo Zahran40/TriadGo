@@ -8,8 +8,10 @@
     <title>TriadGO - Export Solutions</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
     <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -36,31 +38,13 @@
         }
     </script>
 
-    <style>
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
-    </style>
 </head>
 
 <body class="home-bg min-h-screen flex flex-col" id="home">
     @include('layouts.navbarekspor')
 
     <section class="flex-grow container mx-auto px-6 md:px-12 py-16 flex flex-col md:flex-row items-center">
-        <div class="md:w-1/2 text-center md:text-left ml-12">
+        <div class="md:w-1/2 text-center md:text-left md:mr-10">
             <h2 class="text-4xl font-extrabold text-blue-900 mb-6 leading-tight fade-in-up"
                 style="animation-delay:0.4s">
                 <span class="text-amber-500">Hello Exporter!</span> <br>Welcome to TriadGO Export Hub
@@ -81,9 +65,8 @@
                 </a>
             </div>
         </div>
-        <div class="md:w-1/2 mt-10 md:mt-0">
-            <img src="https://acetforafrica.org/wp-content/uploads/2023/03/DEPTH-world_letter-E.png"
-                alt="Export Illustration" class="floating-img w-full max-w-lg" />
+        <div class="w-full md:w-1/2 min-w-0 mt-10 md:mt-0">
+            <x-ship-map :voyages="$voyages" />
         </div>
     </section>
 
@@ -128,7 +111,7 @@
                     <h4 class="text-2xl font-semibold text-blue-800 mb-2 text-center md:text-left">Secure Transactions
                     </h4>
                     <p class="text-blue-700 text-center md:text-left">
-                        Our escrow system ensures safe and reliable international payments for your exports.
+                        Payments are processed by Midtrans, and you only ship orders that have really been paid.
                     </p>
                     <a href="{{ route('eksportir.transactions.index') }}"
                         class="text-blue-800 font-semibold inline-flex items-center mt-4">
@@ -276,7 +259,7 @@
 
     <footer class="bg-blue-800 text-blue-100 py-6 mt-auto">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6 wiggle" fill="currentColor"
@@ -306,41 +289,6 @@
     </footer>
 
     <script>
-        const isDarkMode = document.documentElement.classList.contains('dark');
-
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                darkModeToggle.checked = true;
-                darkModeThumb.style.transform = 'translateX(1.25rem)';
-                darkModeThumb.style.backgroundColor = '#003355';
-                darkModeThumb.style.borderColor = '#003355';
-            } else {
-                darkModeToggle.checked = false;
-                darkModeThumb.style.transform = 'translateX(0)';
-                darkModeThumb.style.backgroundColor = '#fff';
-                darkModeThumb.style.borderColor = '#ccc';
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        darkModeToggle.addEventListener('change', () => {
-            htmlElement.classList.toggle('dark');
-            if (htmlElement.classList.contains('dark')) {
-                localStorage.setItem('darkMode', 'enabled');
-            } else {
-                localStorage.setItem('darkMode', 'disabled');
-            }
-            updateDarkModeSwitch();
-        });
 
         // Scroll to section with slide
         function scrollToSectionWithSlide(sectionId) {
@@ -385,83 +333,6 @@
             checkSlide();
         });
 
-        // Sidebar mobile
-        const sidebar = document.getElementById('mobileSidebar');
-        const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-        const closeSidebarBtn = document.getElementById('closeSidebar');
-
-        openSidebarBtn.addEventListener('click', function () {
-            sidebar.classList.remove('hidden');
-        });
-
-        closeSidebarBtn.addEventListener('click', function () {
-            sidebar.classList.add('hidden');
-        });
-
-        // Tutup sidebar jika klik di luar sidebar
-        sidebar.addEventListener('click', function (e) {
-            if (e.target === sidebar) {
-                sidebar.classList.add('hidden');
-            }
-        });
-
-        // Scroll to section dari sidebar
-        sidebar.querySelectorAll('a[href^="#"]').forEach(link => {
-            link.addEventListener('click', function (event) {
-                event.preventDefault();
-                sidebar.classList.add('hidden');
-                const targetId = this.getAttribute('href').substring(1);
-                scrollToSectionWithSlide(targetId);
-            });
-        });
-
-        // SweetAlert2 Logout Desktop
-        document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        // SweetAlert2 Logout Mobile
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
     </script>
 </body>
 

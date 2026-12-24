@@ -6,7 +6,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use App\Models\User;
 
 class UserProfileController extends Controller
@@ -23,13 +24,21 @@ class UserProfileController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,' . Auth::id() . ',user_id',
             'phone' => 'required|string|max:20|unique:users,phone,' . Auth::id() . ',user_id',
-            'country' => 'required|string|max:100',
+            'country' => ['required', 'string', \Illuminate\Validation\Rule::in([...\App\Services\SeaRoute::countries(), Auth::user()->country])],
+            // The e-mail is the login name: a hijacked session must not be able to change it
+            'current_password' => [Rule::requiredIf($request->email !== Auth::user()->email), 'nullable', 'string'],
         ]);
+
+        $validator->after(function ($validator) use ($request) {
+            if ($request->email !== Auth::user()->email && !Hash::check((string) $request->current_password, Auth::user()->password)) {
+                $validator->errors()->add('current_password', 'Enter your current password to change your email.');
+            }
+        });
 
         if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Validation failed',
+                'message' => $validator->errors()->first(),
                 'errors' => $validator->errors()
             ], 422);
         }
@@ -49,9 +58,11 @@ class UserProfileController extends Controller
                 'user' => $user
             ]);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to update profile: ' . $e->getMessage()
+                'message' => 'Failed to update profile. Please try again.'
             ], 500);
         }
     }
@@ -66,7 +77,7 @@ class UserProfileController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Invalid image file',
+                'message' => $validator->errors()->first(),
                 'errors' => $validator->errors()
             ], 422);
         }
@@ -75,38 +86,23 @@ class UserProfileController extends Controller
             $user = Auth::user();
             
             if ($request->hasFile('profile_picture')) {
-                // Delete old profile picture if exists
-                if ($user->profile_picture && file_exists(public_path($user->profile_picture))) {
-                    unlink(public_path($user->profile_picture));
-                }
-
+                $uploads = app(\App\Services\Uploads::class);
                 $image = $request->file('profile_picture');
-                $imageName = 'profile_' . $user->user_id . '_' . time() . '.' . $image->extension();
-                
-                // Create directory if not exists
-                $uploadPath = public_path('uploads/profiles');
-                if (!file_exists($uploadPath)) {
-                    mkdir($uploadPath, 0755, true);
-                }
-                
-                // Move uploaded file
-                $image->move($uploadPath, $imageName);
-
-                // Shrink large uploads (max 600px, recompressed) so pages load faster
-                app(\App\Services\ImageOptimizer::class)->optimize(
-                    $uploadPath . DIRECTORY_SEPARATOR . $imageName,
+                $path = $uploads->store(
+                    $image,
+                    'profiles',
+                    'profile_' . $user->user_id . '_' . time() . '_' . \Illuminate\Support\Str::random(6) . '.' . $image->extension(),
                     \App\Services\ImageOptimizer::PROFILE_MAX_SIDE
                 );
 
-                // Update user profile picture path
-                $user->update([
-                    'profile_picture' => 'uploads/profiles/' . $imageName
-                ]);
+                $old = $user->profile_picture;
+                $user->update(['profile_picture' => $path]);
+                $uploads->delete($old);
 
                 return response()->json([
                     'success' => true,
                     'message' => 'Profile picture updated successfully',
-                    'profile_picture_url' => asset('uploads/profiles/' . $imageName)
+                    'profile_picture_url' => asset($path)
                 ]);
             }
 
@@ -116,34 +112,47 @@ class UserProfileController extends Controller
             ], 400);
 
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to upload profile picture: ' . $e->getMessage()
+                'message' => 'Failed to upload profile picture. Please try again.'
             ], 500);
         }
     }
 
-    public function destroy()
+    public function destroy(Request $request)
     {
+        $user = Auth::user();
+
+        if (!Hash::check((string) $request->current_password, $user->password)) {
+            return response()->json(['success' => false, 'message' => 'The password is not correct.'], 422);
+        }
+
+        if ($user->isLastAdmin()) {
+            return response()->json(['success' => false, 'message' => 'The last admin account cannot be deleted.'], 422);
+        }
+
         try {
-            $user = Auth::user();
-            
-            // Delete profile picture if exists
-            if ($user->profile_picture && file_exists(public_path($user->profile_picture))) {
-                unlink(public_path($user->profile_picture));
+            $user->closeAccount();
+
+            // Website session; the mobile app uses tokens
+            if ($request->hasSession()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
             }
-            
-            Auth::logout();
-            $user->delete();
 
             return response()->json([
                 'success' => true,
                 'message' => 'Account deleted successfully'
             ]);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to delete account: ' . $e->getMessage()
+                'message' => 'Failed to delete account. Please try again.'
             ], 500);
         }
     }

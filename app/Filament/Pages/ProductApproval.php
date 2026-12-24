@@ -128,16 +128,7 @@ class ProductApproval extends Page implements HasTable
                     
                 Tables\Filters\SelectFilter::make('category')
                     ->label('Category')
-                    ->options([
-                        'Electronics' => 'Electronics',
-                        'Fashion' => 'Fashion',
-                        'Food' => 'Food',
-                        'Automotive' => 'Automotive',
-                        'Health' => 'Health',
-                        'Home' => 'Home',
-                        'Sports' => 'Sports',
-                        'Other' => 'Other',
-                    ]),
+                    ->options(fn (): array => Product::distinct()->orderBy('category')->pluck('category', 'category')->all()),
             ])
             ->actions([
                 Action::make('view_details')
@@ -191,7 +182,7 @@ class ProductApproval extends Page implements HasTable
                 Action::make('archive')
                     ->label('Archive')
                     ->icon('heroicon-m-archive-box')
-                    ->color('secondary')
+                    ->color('gray')
                     ->requiresConfirmation()
                     ->modalHeading('Archive Product')
                     ->modalDescription('Are you sure you want to archive this product?')

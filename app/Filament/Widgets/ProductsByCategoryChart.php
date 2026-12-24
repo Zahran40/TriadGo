@@ -29,7 +29,7 @@ class ProductsByCategoryChart extends ChartWidget
             // Get most purchased products by category from checkout orders
             // Only fetch the cart_items column (instead of every column of orders + users)
             $orders = CheckoutOrder::join('users', 'checkout_orders.user_id', '=', 'users.user_id')
-                ->where('checkout_orders.status', '!=', 'failed')
+                ->where('checkout_orders.status', 'paid')
                 ->where('users.role', 'impor')
                 ->select('checkout_orders.cart_items')
                 ->get();
@@ -45,7 +45,7 @@ class ProductsByCategoryChart extends ChartWidget
             // Collect every product id once, then load all categories in a single query
             // (previously one Product::find() query per cart item = N+1 queries)
             $productIds = $orders
-                ->flatMap(fn ($order) => collect($normalizeItems($order->cart_items))->pluck('id'))
+                ->flatMap(fn ($order) => collect($normalizeItems($order->cart_items))->map(fn ($item) => $item['product_id'] ?? $item['id'] ?? null))
                 ->filter(fn ($id) => $id !== null && $id !== '')
                 ->unique()
                 ->values();
@@ -56,7 +56,7 @@ class ProductsByCategoryChart extends ChartWidget
 
             $categoryData = $orders->flatMap(function ($order) use ($normalizeItems, $productCategories) {
                     return collect($normalizeItems($order->cart_items))->map(function ($item) use ($productCategories) {
-                        $id = $item['id'] ?? null;
+                        $id = $item['product_id'] ?? $item['id'] ?? null;
                         $hasProduct = $id !== null && is_scalar($id) && $productCategories->has($id);
                         return [
                             'category' => $hasProduct ? $productCategories->get($id) : ($item['category'] ?? 'Unknown'),

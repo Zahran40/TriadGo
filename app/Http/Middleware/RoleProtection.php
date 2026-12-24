@@ -17,7 +17,11 @@ class RoleProtection
     {
         // Jika belum login dan role guest tidak diizinkan
         if (!Auth::check() && !in_array('guest', $allowedRoles)) {
-            return redirect()->route('login')->with('error', 'Anda harus login terlebih dahulu.');
+            if (($request->expectsJson() || $request->is('api/*'))) {
+                return response()->json(['success' => false, 'message' => 'Please log in first.'], 401);
+            }
+
+            return redirect()->route('login')->with('error', 'Please log in first.');
         }
 
         // Jika sudah login, cek role
@@ -34,6 +38,10 @@ class RoleProtection
                     'requested_url' => $request->url()
                 ]);
                 
+                if (($request->expectsJson() || $request->is('api/*'))) {
+                    return response()->json(['success' => false, 'message' => 'Your account cannot do this.'], 403);
+                }
+
                 return response()->view('404', ['userRole' => $userRole], 404);
             }
         }

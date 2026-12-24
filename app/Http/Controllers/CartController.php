@@ -4,286 +4,104 @@ namespace App\Http\Controllers;
 
 use App\Models\Cart;
 use App\Models\Product;
-use App\Models\User;
+use App\Services\CheckoutService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * @method User getCurrentUser()
+ * Cart of the logged-in importer (used by the website and the mobile app)
  */
-
 class CartController extends Controller
 {
-    // Helper method to get current authenticated user
-    private function getCurrentUser()
+    public function __construct(private CheckoutService $checkout)
     {
-        if (!Auth::check()) {
-            return null;
-        }
-        
-        return Auth::user();
     }
 
-    // Get cart items for the authenticated user
     public function index()
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        $items = $this->checkout->cartItems(Auth::user());
 
-            $cartItems = $user->getCartWithProducts();
-            
-            return response()->json([
-                'success' => true,
-                'cart_items' => $cartItems,
-                'cart_count' => $user->getCartCount(),
-                'cart_total' => $user->getCartTotal()
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error loading cart: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'cart_items' => $items,
+        ] + $this->summary());
     }
 
-    // Add item to cart
     public function add(Request $request)
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        $data = $request->validate([
+            'product_id' => 'required|integer|exists:products,product_id',
+            'quantity' => 'required|integer|min:1',
+        ]);
 
-            $request->validate([
-                'product_id' => 'required|exists:products,product_id',
-                'quantity' => 'required|integer|min:1|max:10'
-            ]);
+        $cartItem = DB::transaction(function () use ($data) {
+            $product = Product::whereKey($data['product_id'])->lockForUpdate()->firstOrFail();
+            $cartItem = Cart::firstOrNew(['user_id' => Auth::id(), 'product_id' => $product->product_id]);
+            $quantity = (int) $cartItem->quantity + $data['quantity'];
 
-            $product = Product::where('product_id', $request->product_id)->first();
-            
-            if (!$product) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Product not found'
-                ], 404);
-            }
+            $this->checkout->assertPurchasable($product, $quantity);
+            $cartItem->fill(['quantity' => $quantity, 'price' => $product->price])->save();
 
-            // Check stock
-            if ($request->quantity > $product->stock_quantity) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Insufficient stock. Available: ' . $product->stock_quantity
-                ], 400);
-            }
+            return $cartItem;
+        });
 
-            DB::beginTransaction();
-            try {
-                // Check if item already exists in cart
-                $cartItem = Cart::where('user_id', $user->user_id)
-                               ->where('product_id', $request->product_id)
-                               ->first();
-
-                if ($cartItem) {
-                    // Update quantity if item exists
-                    $newQuantity = $cartItem->quantity + $request->quantity;
-                    
-                    if ($newQuantity > $product->stock_quantity) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'Total quantity would exceed stock. Available: ' . $product->stock_quantity
-                        ], 400);
-                    }
-                    
-                    $cartItem->update(['quantity' => $newQuantity]);
-                } else {
-                    // Create new cart item
-                    $cartItem = Cart::create([
-                        'user_id' => $user->user_id,
-                        'product_id' => $request->product_id,
-                        'quantity' => $request->quantity,
-                        'price' => $product->price
-                    ]);
-                }
-
-                DB::commit();
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Item added to cart successfully',
-                    'cart_item' => $cartItem->load('product'),
-                    'cart_count' => $user->getCartCount()
-                ]);
-
-            } catch (\Exception $e) {
-                DB::rollback();
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Failed to add item to cart: ' . $e->getMessage()
-                ], 500);
-            }
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage()
-            ], 500);
-        }
+        return $this->success('Item added to cart successfully', ['cart_item' => $cartItem->load('product')]);
     }
 
-    // Update cart item quantity
     public function update(Request $request, $id)
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        $data = $request->validate(['quantity' => 'required|integer|min:1']);
+        $cartItem = $this->findItem($id);
 
-            $request->validate([
-                'quantity' => 'required|integer|min:1|max:10'
-            ]);
+        $this->checkout->assertPurchasable($cartItem->product, $data['quantity']);
+        $cartItem->update(['quantity' => $data['quantity'], 'price' => $cartItem->product->price]);
 
-            $cartItem = Cart::where('id', $id)
-                           ->where('user_id', $user->user_id)
-                           ->first();
-
-            if (!$cartItem) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Cart item not found'
-                ], 404);
-            }
-
-            // Check stock
-            if ($request->quantity > $cartItem->product->stock_quantity) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Insufficient stock. Available: ' . $cartItem->product->stock_quantity
-                ], 400);
-            }
-
-            $cartItem->update(['quantity' => $request->quantity]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Cart updated successfully',
-                'cart_item' => $cartItem->load('product'),
-                'cart_count' => $user->getCartCount(),
-                'cart_total' => $user->getCartTotal()
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error updating cart: ' . $e->getMessage()
-            ], 500);
-        }
+        return $this->success('Cart updated successfully', ['cart_item' => $cartItem]);
     }
 
-    // Remove item from cart
     public function remove($id)
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        $this->findItem($id)->delete();
 
-            $cartItem = Cart::where('id', $id)
-                           ->where('user_id', $user->user_id)
-                           ->first();
-
-            if (!$cartItem) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Cart item not found'
-                ], 404);
-            }
-
-            $cartItem->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Item removed from cart',
-                'cart_count' => $user->getCartCount(),
-                'cart_total' => $user->getCartTotal()
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error removing item: ' . $e->getMessage()
-            ], 500);
-        }
+        return $this->success('Item removed from cart');
     }
 
-    // Clear all cart items
     public function clear()
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        Cart::where('user_id', Auth::id())->delete();
 
-            Cart::where('user_id', $user->user_id)->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Cart cleared successfully'
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error clearing cart: ' . $e->getMessage()
-            ], 500);
-        }
+        return $this->success('Cart cleared successfully');
     }
 
-    // Get cart count
     public function count()
     {
-        try {
-            $user = $this->getCurrentUser();
-            
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'User not authenticated'
-                ], 401);
-            }
+        return response()->json(['success' => true, 'count' => (int) Auth::user()->getCartCount()]);
+    }
 
-            return response()->json([
-                'success' => true,
-                'count' => $user->getCartCount()
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Error getting cart count: ' . $e->getMessage()
-            ], 500);
-        }
+    private function findItem($id): Cart
+    {
+        $item = Cart::with('product')->where('user_id', Auth::id())->find($id);
+        abort_if(!$item, 404, 'Cart item not found');
+
+        return $item;
+    }
+
+    private function success(string $message, array $extra = []): JsonResponse
+    {
+        return response()->json(['success' => true, 'message' => $message] + $extra + $this->summary());
+    }
+
+    private function summary(): array
+    {
+        $items = $this->checkout->cartItems(Auth::user());
+        $totals = $this->checkout->totals($items);
+
+        return [
+            'cart_count' => (int) $items->sum('quantity'),
+            'cart_total' => $totals['subtotal'],
+            'totals' => $totals,
+        ];
     }
 }

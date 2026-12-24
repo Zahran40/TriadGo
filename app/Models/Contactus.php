@@ -31,9 +31,11 @@ class Contactus extends Model
         'name',
         'email',
         'message',
+        'is_published',
     ];
 
         protected $casts = [
+        'is_published' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

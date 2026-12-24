@@ -7,64 +7,11 @@
     <title>404 - Page Not Found | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        // Dark mode script - harus dijalankan sebelum body load
-        (function() {
-            const darkMode = localStorage.getItem('darkMode');
-            const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            
-            if (darkMode === 'true' || (darkMode === null && systemDark)) {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
-        })();
-    </script>
+    @include('layouts.theme')
 </head>
 
 <body class="home-bg min-h-screen flex flex-col transition-colors duration-300">
-    <!-- Header dengan Logo dan Dark Mode Toggle -->
-    <header class="navbar-background shadow-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center py-4">
-                <!-- Logo TriadGO yang Benar -->
-                <div class="flex items-center space-x-3">
-                    <!-- SVG Logo TriadGO -->
-                    <div class="w-12 h-12 ">
-                        <img src="../../public/tglogo.png" alt="">
-                    </div>
-                    
-                    <!-- Text Logo -->
-                    <div class="flex flex-col">
-                        <span class="text-2xl font-bold text-blue-800 transition-colors duration-300">
-                            Triad<span class="text-amber-500">GO</span>
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Dark Mode Toggle -->
-                <label for="darkModeToggle" class="flex items-center cursor-pointer select-none">
-                    <span class="mr-2 text-sm font-medium text-gray-700 dark:text-gray-200"
-                        style="font-size: 30px">☀️</span>
-                    <div class="relative">
-                        <input type="checkbox" id="darkModeToggle" class="sr-only" />
-                        <div class="block w-12 h-7 rounded-full bg-gray-300 dark:bg-gray-600 transition"></div>
-                        <div id="darkModeThumb"
-                            class="dot absolute left-1 top-1 w-5 h-5 rounded-full bg-white border border-gray-400 dark:bg-[#003355] transition-transform duration-300">
-                        </div>
-                    </div>
-                    <span class="ml-2 text-sm font-medium text-gray-700 dark:text-gray-200"
-                        style="font-size: 30px">🌙</span>
-                </label>
-                <button class="md:hidden text-blue-700 focus:outline-none" aria-label="Open Menu">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 wiggle" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
-                    </svg>
-                </button>
-            </div>
-        </div>
-    </header>
+    @include(match ($userRole ?? null) { 'impor' => 'layouts.navbarimportir', 'ekspor' => 'layouts.navbarekspor', default => 'layouts.navbarguest' })
 
     <!-- Main Content -->
     <main class="flex-1 flex items-center justify-center px-4 py-8">
@@ -235,41 +182,6 @@
     </footer>
 
     <script>
-         const isDarkMode = document.documentElement.classList.contains('dark');
-
-    const darkModeToggle = document.getElementById('darkModeToggle');
-    const darkModeThumb = document.getElementById('darkModeThumb');
-    const htmlElement = document.documentElement;
-
-    function updateDarkModeSwitch() {
-        if (htmlElement.classList.contains('dark')) {
-            darkModeToggle.checked = true;
-            darkModeThumb.style.transform = 'translateX(1.25rem)';
-            darkModeThumb.style.backgroundColor = '#003355';
-            darkModeThumb.style.borderColor = '#003355';
-        } else {
-            darkModeToggle.checked = false;
-            darkModeThumb.style.transform = 'translateX(0)';
-            darkModeThumb.style.backgroundColor = '#fff';
-            darkModeThumb.style.borderColor = '#ccc';
-        }
-    }
-
-    if (localStorage.getItem('darkMode') === 'enabled') {
-        htmlElement.classList.add('dark');
-    }
-
-    updateDarkModeSwitch();
-
-    darkModeToggle.addEventListener('change', () => {
-        htmlElement.classList.toggle('dark');
-        if (htmlElement.classList.contains('dark')) {
-            localStorage.setItem('darkMode', 'enabled');
-        } else {
-            localStorage.setItem('darkMode', 'disabled');
-        }
-        updateDarkModeSwitch();
-    });
 
     // Scroll to section with slide
     function scrollToSectionWithSlide(sectionId) {
@@ -314,59 +226,6 @@
         checkSlide();
     });
 
-    // Sidebar mobile
-    const sidebar = document.getElementById('mobileSidebar');
-    const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-    const closeSidebarBtn = document.getElementById('closeSidebar');
-
-    openSidebarBtn.addEventListener('click', function () {
-        sidebar.classList.remove('hidden');
-    });
-
-    closeSidebarBtn.addEventListener('click', function () {
-        sidebar.classList.add('hidden');
-    });
-
-    // Tutup sidebar jika klik di luar sidebar
-    sidebar.addEventListener('click', function (e) {
-        if (e.target === sidebar) {
-            sidebar.classList.add('hidden');
-        }
-    });
-
-    // Scroll to section dari sidebar
-    sidebar.querySelectorAll('a[href^="#"]').forEach(link => {
-        link.addEventListener('click', function (event) {
-            event.preventDefault();
-            sidebar.classList.add('hidden');
-            const targetId = this.getAttribute('href').substring(1);
-            scrollToSectionWithSlide(targetId);
-        });
-    });
-
-    // SweetAlert2 Logout Desktop
-    document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-        Swal.fire({
-            title: 'Logout?',
-            text: "Are you sure you want to logout?",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#eea133',
-            confirmButtonText: 'Logout',
-            customClass: {
-                popup: 'bg-white dark:bg-red-600',
-                title: 'text-black dark:text-white',
-                content: 'text-black dark:text-white',
-                confirmButton: 'text-white',
-                cancelButton: 'text-white'
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('logoutForm').submit();
-            }
-        });
-    });
     </script>
 </body>
 

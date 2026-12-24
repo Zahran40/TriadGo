@@ -9,13 +9,8 @@
     <title>{{ $product->product_name }} | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <!-- Dark Mode Script -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <script>
         tailwind.config = {
@@ -50,23 +45,6 @@
 
         body {
             font-family: 'Poppins', sans-serif;
-        }
-
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
         }
 
         .slide-in {
@@ -107,14 +85,14 @@
                             <img src="{{ asset($product->product_image) }}"
                                 alt="{{ $product->product_name }}" class="w-80 h-80 object-cover rounded-lg mx-auto md:mx-0 shadow-md">
                         @else
-                            <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                            <img src="{{ asset('images/no-image.svg') }}"
                                 alt="No Image" class="w-80 h-80 object-cover rounded-lg mx-auto md:mx-0 shadow-md">
                         @endif
                         
                         <!-- Status Badge -->
                         <div class="mt-4">
                             <span class="bg-green-100 text-green-800 px-4 py-2 rounded-full text-sm font-medium">
-                                ✅ Available for Import
+                                {{ $product->stock_quantity > 0 ? 'Available for Import' : 'Out of Stock' }}
                             </span>
                         </div>
                         
@@ -173,7 +151,7 @@
                         </div>
 
                         <!-- Product Description -->
-                        <div class="mb-6 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg border-l-4 border-blue-500">
+                        <div class="mb-6 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
                             <h3 class="text-lg font-semibold text-blue-700 dark:text-blue-300 mb-2">Product Description</h3>
                             <p class="text-gray-700 dark:text-gray-300 leading-relaxed">
                                 {{ $product->product_description }}
@@ -243,7 +221,7 @@
                             <!-- Weight Calculator -->
                             <div class="text-sm text-gray-600 dark:text-gray-400">
                                 <p>Total weight: <span id="totalWeight" class="font-semibold text-blue-700 dark:text-blue-300">{{ $product->weight }} kg</span></p>
-                                <p>Estimated shipping cost: <span id="shippingCost" class="font-semibold text-green-600 dark:text-green-400">$<span id="shippingAmount">{{ number_format($product->weight * 2.5, 2) }}</span></span></p>
+                                <p>Shipping: $25.00 per order</p>
                             </div>
                         </div>
 
@@ -266,8 +244,6 @@
                                 View Cart
                             </button>
                             
-                            <!-- Contact Exporter Button -->
-                            
                         </div>
                     </div>
                 </div>
@@ -279,6 +255,7 @@
     <section class="container mx-auto px-6 py-16 slide-in">
         <div class="max-w-6xl mx-auto bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8">
 
+            @if ($canReview)
             <!-- Add Comment Form -->
             <div class="mb-12">
                 <h2 class="text-2xl font-bold text-blue-900 dark:text-blue-100 mb-6 flex items-center gap-2">
@@ -328,6 +305,11 @@
                     </button>
                 </form>
             </div>
+            @else
+                <p class="mb-10 text-gray-500">
+                    {{ $hasReviewed ? 'You have already reviewed this product. Thank you!' : 'You can write a review after you have bought this product.' }}
+                </p>
+            @endif
 
             <!-- Display Comments -->
             <div class="space-y-6">
@@ -340,7 +322,7 @@
 
                 @if($product->comments->count() > 0)
                     @foreach($product->comments as $comment)
-                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-6 border-l-4 border-blue-500">
+                        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-6">
                             <div class="flex items-start gap-4">
                                 @if($comment->user->profile_picture)
                                     <img src="{{ asset($comment->user->profile_picture) }}" alt="{{ $comment->user->name }}"
@@ -390,7 +372,7 @@
     <!-- Footer -->
     <footer class="bg-blue-800 dark:bg-slate-900 text-blue-100 py-6 mt-20">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -412,467 +394,64 @@
     </footer>
 
     <script>
-        // Global variables
-        let currentRating = 5;
-        const maxStock = {{ $product->stock_quantity }};
-        const unitWeight = {{ $product->weight }};
+        const productId = @js($product->product_id);
+        const maxStock = @js((int) $product->stock_quantity);
+        const unitWeight = @js((float) $product->weight);
+        const quantityInput = document.getElementById('quantity');
 
-        // Dark Mode Toggle
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                if (darkModeToggle) darkModeToggle.checked = true;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(1.25rem)';
-                    darkModeThumb.style.backgroundColor = '#003355';
-                    darkModeThumb.style.borderColor = '#003355';
-                }
-            } else {
-                if (darkModeToggle) darkModeToggle.checked = false;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(0)';
-                    darkModeThumb.style.backgroundColor = '#fff';
-                    darkModeThumb.style.borderColor = '#ccc';
-                }
-            }
+        // Quantity
+        function setQuantity(value) {
+            const quantity = Math.min(Math.max(parseInt(value) || 1, 1), Math.max(maxStock, 1));
+            quantityInput.value = quantity;
+            document.getElementById('totalWeight').textContent = (quantity * unitWeight).toFixed(2) + ' kg';
         }
+        document.getElementById('decreaseBtn').addEventListener('click', () => setQuantity(+quantityInput.value - 1));
+        document.getElementById('increaseBtn').addEventListener('click', () => setQuantity(+quantityInput.value + 1));
+        quantityInput.addEventListener('change', () => setQuantity(quantityInput.value));
 
-        // Rating System
-        function setRating(rating) {
-            console.log('Setting rating to:', rating);
-            currentRating = rating;
-            document.getElementById('rating').value = rating;
-            
-            const stars = document.querySelectorAll('.star');
-            stars.forEach((star, index) => {
-                if (index < rating) {
-                    star.classList.remove('text-gray-300');
-                    star.classList.add('text-yellow-400');
-                } else {
-                    star.classList.remove('text-yellow-400');
-                    star.classList.add('text-gray-300');
-                }
-            });
-        }
-
-        // Weight calculation function
-        function updateWeightCalculation() {
-            const quantity = parseInt(document.getElementById('quantity').value) || 1;
-            const totalWeight = quantity * unitWeight;
-            const shippingCost = totalWeight * 2.5;
-            
-            document.getElementById('totalWeight').textContent = totalWeight.toFixed(2) + ' kg';
-            document.getElementById('shippingAmount').textContent = shippingCost.toFixed(2);
-        }
-
-        // Quantity Controls
-        function increaseQuantity() {
-            const quantityInput = document.getElementById('quantity');
-            let currentValue = parseInt(quantityInput.value);
-            
-            if (currentValue < maxStock) {
-                quantityInput.value = currentValue + 1;
-                updateWeightCalculation();
-            } else {
-                const isDark = document.documentElement.classList.contains('dark');
-                Swal.fire({
-                    title: 'Maximum Stock Reached',
-                    text: 'Maximum available stock is ' + maxStock + ' units',
-                    icon: 'warning',
-                    background: isDark ? '#374151' : '#ffffff',
-                    didOpen: () => {
-                        const popup = Swal.getPopup();
-                        if (isDark) popup.classList.add('swal2-dark');
-                    }
-                });
-            }
-        }
-
-        function decreaseQuantity() {
-            const quantityInput = document.getElementById('quantity');
-            let currentValue = parseInt(quantityInput.value);
-            
-            if (currentValue > 1) {
-                quantityInput.value = currentValue - 1;
-                updateWeightCalculation();
-            }
-        }
-
-        // Cart Functions
-        function addToCart() {
-            const quantity = parseInt(document.getElementById('quantity').value);
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Add to Import Cart?',
-                text: 'Add ' + quantity + ' units of {{ $product->product_name }} to your import cart?',
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonColor: '#f59e0b',
-                cancelButtonColor: '#6b7280',
-                confirmButtonText: 'Yes, add to cart!',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    // Send request to add item to database cart
-                    fetch('/cart/add', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                        },
-                        body: JSON.stringify({
-                            product_id: {{ $product->product_id }},
-                            quantity: quantity
-                        })
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            updateCartCount();
-                            
-                            Swal.fire({
-                                title: 'Added to Cart!',
-                                text: 'Product has been added to your import cart.',
-                                icon: 'success',
-                                background: isDark ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDark) popup.classList.add('swal2-dark');
-                                }
-                            });
-
-                            document.getElementById('quantity').value = 1;
-                            updateWeightCalculation();
-                        } else {
-                            Swal.fire({
-                                title: 'Error!',
-                                text: data.message || 'Failed to add item to cart',
-                                icon: 'error',
-                                background: isDark ? '#374151' : '#ffffff',
-                                didOpen: () => {
-                                    const popup = Swal.getPopup();
-                                    if (isDark) popup.classList.add('swal2-dark');
-                                }
-                            });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error adding to cart:', error);
-                        Swal.fire({
-                            title: 'Error!',
-                            text: 'Failed to add item to cart',
-                            icon: 'error',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    });
-                }
-            });
-        }
-
-        function viewCart() {
-            window.location.href = "{{ route('formimportir') }}";
-        }
-
-        function updateCartCount() {
-            // Get cart count from database
-            fetch('/cart/count', {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                }
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    const cartCountElement = document.querySelector('.cart-count');
-                    if (cartCountElement) {
-                        cartCountElement.textContent = data.count;
-                        if (data.count > 0) {
-                            cartCountElement.classList.remove('hidden');
-                        } else {
-                            cartCountElement.classList.add('hidden');
-                        }
-                    }
-                }
-            })
-            .catch(error => {
-                console.error('Error getting cart count:', error);
-            });
-
-            window.dispatchEvent(new CustomEvent('cartUpdated'));
-        }
-
-        function contactExporter() {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Contact Exporter',
-                html: '<div class="text-left">' +
-                      '<p><strong>Exporter:</strong> {{ $product->user->name }}</p>' +
-                      '<p><strong>Country:</strong> {{ $product->user->country }}</p>' +
-                      '<p><strong>Phone:</strong> {{ $product->user->phone }}</p>' +
-                      '<p><strong>Product:</strong> {{ $product->product_name }}</p>' +
-                      '</div>',
-                icon: 'info',
-                showCancelButton: true,
-                confirmButtonText: 'Send Message',
-                cancelButtonText: 'Close',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    Swal.fire({
-                        title: 'Message Sent!',
-                        text: 'Your inquiry has been sent to the exporter.',
-                        icon: 'success',
-                        background: isDark ? '#374151' : '#ffffff',
-                        didOpen: () => {
-                            const popup = Swal.getPopup();
-                            if (isDark) popup.classList.add('swal2-dark');
-                        }
-                    });
-                }
-            });
-        }
-
-        // Comment form submission
-        function submitComment() {
-            const commentText = document.getElementById('commentText').value.trim();
-            const rating = document.getElementById('rating').value;
-            const productId = document.getElementById('productId').value;
-            
-            if (commentText.length < 10) {
-                const isDark = document.documentElement.classList.contains('dark');
-                
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Review Too Short',
-                    text: 'Please write at least 10 characters for your review.',
-                    background: isDark ? '#374151' : '#ffffff',
-                    color: isDark ? '#ffffff' : '#1f2937',
-                    didOpen: () => {
-                        const popup = Swal.getPopup();
-                        if (!isDark) {
-                            popup.style.color = '#1f2937';
-                            const title = popup.querySelector('.swal2-title');
-                            const content = popup.querySelector('.swal2-html-container');
-                            if (title) title.style.color = '#1f2937';
-                            if (content) content.style.color = '#1f2937';
-                        }
-                    }
-                });
-                return;
-            }
-            
-            const submitBtn = document.getElementById('submitBtn');
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = 'Submitting...';
-            
-            fetch('/product/' + productId + '/comment', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({
-                    comment_text: commentText,
-                    rating: parseInt(rating)
+        // Cart
+        const addToCartBtn = document.getElementById('addToCartBtn');
+        addToCartBtn.disabled = maxStock < 1;
+        addToCartBtn.addEventListener('click', () => {
+            addToCartBtn.disabled = true;
+            site.send('/cart/add', { product_id: productId, quantity: +quantityInput.value })
+                .then(() => {
+                    window.dispatchEvent(new CustomEvent('cartUpdated'));
+                    return Swal.fire({
+                        icon: 'success', title: 'Added to cart', showCancelButton: true,
+                        confirmButtonText: 'Go to Cart', cancelButtonText: 'Continue Shopping',
+                    }).then((result) => { if (result.isConfirmed) location.href = @js(route('formimportir')); });
                 })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    const isDark = document.documentElement.classList.contains('dark');
-                    
-                    Swal.fire({
-                        icon: 'success',
-                        title: 'Review Submitted!',
-                        text: 'Thank you for your review.',
-                        background: isDark ? '#374151' : '#ffffff',
-                        color: isDark ? '#ffffff' : '#1f2937',
-                        didOpen: () => {
-                            const popup = Swal.getPopup();
-                            if (!isDark) {
-                                popup.style.color = '#1f2937';
-                                const title = popup.querySelector('.swal2-title');
-                                const content = popup.querySelector('.swal2-html-container');
-                                if (title) title.style.color = '#1f2937';
-                                if (content) content.style.color = '#1f2937';
-                            }
-                        }
-                    });
-                    
-                    document.getElementById('commentForm').reset();
-                    setRating(5);
-                    
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 2000);
-                } else {
-                    throw new Error(data.message || 'Failed to submit review');
-                }
-            })
-            .catch(error => {
-                const isDark = document.documentElement.classList.contains('dark');
-                
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: 'Failed to submit review. Please try again.',
-                    background: isDark ? '#374151' : '#ffffff',
-                    color: isDark ? '#ffffff' : '#1f2937',
-                    didOpen: () => {
-                        const popup = Swal.getPopup();
-                        if (!isDark) {
-                            popup.style.color = '#1f2937';
-                            const title = popup.querySelector('.swal2-title');
-                            const content = popup.querySelector('.swal2-html-container');
-                            if (title) title.style.color = '#1f2937';
-                            if (content) content.style.color = '#1f2937';
-                        }
-                    }
+                .catch((error) => site.error(error.message))
+                .finally(() => { addToCartBtn.disabled = maxStock < 1; });
+        });
+        document.getElementById('viewCartBtn').addEventListener('click', () => { location.href = @js(route('formimportir')); });
+
+        // Review (only on the page when this importer may write one)
+        const commentForm = document.getElementById('commentForm');
+        if (commentForm) {
+            const rating = document.getElementById('rating');
+            const stars = [...document.querySelectorAll('.star')];
+            stars.forEach((star, index) => star.addEventListener('click', () => {
+                rating.value = index + 1;
+                stars.forEach((s, i) => {
+                    s.classList.toggle('text-yellow-400', i <= index);
+                    s.classList.toggle('text-gray-300', i > index);
                 });
-            })
-            .finally(() => {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '<span class="flex items-center gap-2">' +
-                    '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
-                    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>' +
-                    '</svg>Submit Review</span>';
+            }));
+            commentForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const text = document.getElementById('commentText').value.trim();
+                if (text.length < 10) return site.error('Please write at least 10 characters.');
+                const button = document.getElementById('submitBtn');
+                button.disabled = true;
+                site.send(`/product/${productId}/comment`, { comment_text: text, rating: +rating.value })
+                    .then(() => location.reload())
+                    .catch((error) => { button.disabled = false; site.error(error.message); });
             });
         }
 
-        // Initialize everything when DOM is loaded
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('DOM loaded, initializing...');
-
-            // Initialize dark mode
-            if (localStorage.getItem('darkMode') === 'enabled') {
-                htmlElement.classList.add('dark');
-            }
-            updateDarkModeSwitch();
-
-            // Initialize rating
-            setRating(5);
-
-            // Initialize weight calculation
-            updateWeightCalculation();
-
-            // Initialize cart count
-            updateCartCount();
-
-            // Bind event listeners
-            
-            // Dark mode toggle
-            if (darkModeToggle) {
-                darkModeToggle.addEventListener('change', () => {
-                    htmlElement.classList.toggle('dark');
-                    if (htmlElement.classList.contains('dark')) {
-                        localStorage.setItem('darkMode', 'enabled');
-                    } else {
-                        localStorage.setItem('darkMode', 'disabled');
-                    }
-                    updateDarkModeSwitch();
-                });
-            }
-
-            // Quantity buttons
-            const decreaseBtn = document.getElementById('decreaseBtn');
-            const increaseBtn = document.getElementById('increaseBtn');
-            const quantityInput = document.getElementById('quantity');
-            
-            if (decreaseBtn) {
-                decreaseBtn.addEventListener('click', decreaseQuantity);
-            }
-            
-            if (increaseBtn) {
-                increaseBtn.addEventListener('click', increaseQuantity);
-            }
-
-            if (quantityInput) {
-                quantityInput.addEventListener('input', function() {
-                    let value = parseInt(this.value);
-                    if (isNaN(value) || value < 1) {
-                        this.value = 1;
-                    } else if (value > maxStock) {
-                        this.value = maxStock;
-                        const isDark = document.documentElement.classList.contains('dark');
-                        
-                        Swal.fire({
-                            title: 'Maximum Stock Reached',
-                            text: 'Maximum available stock is ' + maxStock + ' units',
-                            icon: 'warning',
-                            background: isDark ? '#374151' : '#ffffff',
-                            didOpen: () => {
-                                const popup = Swal.getPopup();
-                                if (isDark) popup.classList.add('swal2-dark');
-                            }
-                        });
-                    }
-                    updateWeightCalculation();
-                });
-            }
-
-            // Cart buttons
-            const addToCartBtn = document.getElementById('addToCartBtn');
-            const viewCartBtn = document.getElementById('viewCartBtn');
-            const contactExporterBtn = document.getElementById('contactExporterBtn');
-            
-            if (addToCartBtn) {
-                addToCartBtn.addEventListener('click', addToCart);
-            }
-            
-            if (viewCartBtn) {
-                viewCartBtn.addEventListener('click', viewCart);
-            }
-            
-            if (contactExporterBtn) {
-                contactExporterBtn.addEventListener('click', contactExporter);
-            }
-
-            // Star rating
-            const stars = document.querySelectorAll('.star');
-            stars.forEach((star, index) => {
-                star.addEventListener('click', function() {
-                    setRating(index + 1);
-                });
-            });
-
-            // Comment form
-            const commentForm = document.getElementById('commentForm');
-            if (commentForm) {
-                commentForm.addEventListener('submit', function(e) {
-                    e.preventDefault();
-                    submitComment();
-                });
-            }
-
-            // Slide-in animation
-            setTimeout(function() {
-                const slideElements = document.querySelectorAll('.slide-in');
-                slideElements.forEach(element => {
-                    element.classList.add('visible');
-                });
-            }, 100);
-
-            console.log('All event listeners bound successfully');
-        });
+        document.querySelectorAll('.slide-in').forEach((element) => element.classList.add('visible'));
     </script>
 </body>
 

@@ -35,15 +35,15 @@ class DailySalesChart extends ChartWidget
             $startDate = Carbon::now()->subDays(29);
 
             $dailySales = CheckoutOrder::select(
-                    DB::raw('DATE(created_at) as date'),
+                    DB::raw('DATE(checkout_orders.created_at) as date'),
                     DB::raw('COUNT(*) as total_orders'),
                     DB::raw('SUM(total_amount) as total_amount')
                 )
                 ->join('users', 'checkout_orders.user_id', '=', 'users.user_id')
                 ->where('users.role', 'impor')
-                ->where('checkout_orders.status', '!=', 'failed')
+                ->where('checkout_orders.status', 'paid')
                 ->whereBetween('checkout_orders.created_at', [$startDate, $endDate])
-                ->groupBy(DB::raw('DATE(created_at)'))
+                ->groupBy(DB::raw('DATE(checkout_orders.created_at)'))
                 ->orderBy('date')
                 ->get()
                 ->keyBy('date');
@@ -77,7 +77,7 @@ class DailySalesChart extends ChartWidget
                         'yAxisID' => 'y',
                     ],
                     [
-                        'label' => 'Total Sales (IDR)',
+                        'label' => 'Total Sales (USD)',
                         'data' => $amounts,
                         'borderColor' => '#10B981',
                         'backgroundColor' => 'rgba(16, 185, 129, 0.1)',
@@ -124,7 +124,7 @@ class DailySalesChart extends ChartWidget
                     'position' => 'right',
                     'title' => [
                         'display' => true,
-                        'text' => 'Sales (IDR)',
+                        'text' => 'Sales (USD)',
                     ],
                     'beginAtZero' => true,
                     'grid' => [

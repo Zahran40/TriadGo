@@ -9,13 +9,8 @@
     <title>{{ $product->product_name }} | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <!-- Dark Mode Script -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <script>
         tailwind.config = {
@@ -50,23 +45,6 @@
 
         body {
             font-family: 'Poppins', sans-serif;
-        }
-
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
         }
 
         .slide-in {
@@ -120,7 +98,7 @@
                             <img src="{{ asset($product->product_image) }}"
                                 alt="{{ $product->product_name }}" class="w-80 h-80 object-cover rounded-lg mx-auto md:mx-0 shadow-md">
                         @else
-                            <img src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                            <img src="{{ asset('images/no-image.svg') }}"
                                 alt="No Image" class="w-80 h-80 object-cover rounded-lg mx-auto md:mx-0 shadow-md">
                         @endif
                         
@@ -267,9 +245,9 @@
                         </div>
 
                         <!-- ✅ Edit Instructions -->
-                        <div class="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border-l-4 border-blue-500">
+                        <div class="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
                             <p class="text-sm text-blue-700 dark:text-blue-300">
-                                💡 <strong>Quick Edit:</strong> Click on product name, price, stock, or weight to edit inline. Press Enter to save or click outside to cancel.
+                                <strong>Quick Edit:</strong> Click on product name, price, stock, or weight to edit inline. Press Enter to save or click outside to cancel.
                             </p>
                         </div>
                     </div>
@@ -281,7 +259,7 @@
     <!-- Footer -->
     <footer class="bg-blue-800 dark:bg-slate-900 text-blue-100 py-6 mt-20">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -475,134 +453,6 @@
                 }
             });
         }
-
-        // Dark Mode Toggle
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                if (darkModeToggle) darkModeToggle.checked = true;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(1.25rem)';
-                    darkModeThumb.style.backgroundColor = '#003355';
-                    darkModeThumb.style.borderColor = '#003355';
-                }
-            } else {
-                if (darkModeToggle) darkModeToggle.checked = false;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(0)';
-                    darkModeThumb.style.backgroundColor = '#fff';
-                    darkModeThumb.style.borderColor = '#ccc';
-                }
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', () => {
-                htmlElement.classList.toggle('dark');
-                if (htmlElement.classList.contains('dark')) {
-                    localStorage.setItem('darkMode', 'enabled');
-                } else {
-                    localStorage.setItem('darkMode', 'disabled');
-                }
-                updateDarkModeSwitch();
-            });
-        }
-
-        // Sidebar mobile
-        const sidebar = document.getElementById('mobileSidebar');
-        const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-        const closeSidebarBtn = document.getElementById('closeSidebar');
-
-        if (openSidebarBtn && closeSidebarBtn) {
-            openSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.remove('hidden');
-            });
-
-            closeSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.add('hidden');
-            });
-
-            sidebar.addEventListener('click', function (e) {
-                if (e.target === sidebar) {
-                    sidebar.classList.add('hidden');
-                }
-            });
-        }
-
-        // SweetAlert2 Logout Desktop
-        document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                color: isDark ? '#ffffff' : '#1f2937',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) {
-                        popup.classList.add('swal2-dark');
-                    } else {
-                        popup.style.color = '#1f2937';
-                        const title = popup.querySelector('.swal2-title');
-                        const content = popup.querySelector('.swal2-html-container');
-                        if (title) title.style.color = '#1f2937';
-                        if (content) content.style.color = '#1f2937';
-                    }
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        // SweetAlert2 Logout Mobile
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                color: isDark ? '#ffffff' : '#1f2937',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) {
-                        popup.classList.add('swal2-dark');
-                    } else {
-                        popup.style.color = '#1f2937';
-                        const title = popup.querySelector('.swal2-title');
-                        const content = popup.querySelector('.swal2-html-container');
-                        if (title) title.style.color = '#1f2937';
-                        if (content) content.style.color = '#1f2937';
-                    }
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
 
         // Delete Product Function
         function deleteProduct(productId) {

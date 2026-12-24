@@ -30,13 +30,6 @@ class TestMidtransConnection extends Command
         $this->info('Testing Midtrans Configuration...');
         $this->newLine();
 
-        // Test direct env reading
-        $this->info('=== Direct Environment Check ===');
-        $this->line("MIDTRANS_MERCHANT_ID from env(): " . env('MIDTRANS_MERCHANT_ID', 'NOT FOUND'));
-        $this->line("MIDTRANS_CLIENT_KEY from env(): " . env('MIDTRANS_CLIENT_KEY', 'NOT FOUND'));
-        $this->line("MIDTRANS_SERVER_KEY from env(): " . env('MIDTRANS_SERVER_KEY', 'NOT FOUND'));
-        $this->newLine();
-
         // Test configuration
         $this->info('=== Configuration Check ===');
         $merchantId = config('services.midtrans.merchant_id');
@@ -51,16 +44,15 @@ class TestMidtransConnection extends Command
         $this->newLine();
 
         // Use direct env values for testing
-        $testMerchantId = env('MIDTRANS_MERCHANT_ID', 'G699511196');
-        $testClientKey = env('MIDTRANS_CLIENT_KEY', 'SB-Mid-client-JV1hxBKvK54RC4PV');
-        $testServerKey = env('MIDTRANS_SERVER_KEY', 'SB-Mid-server-vtes-EfWHAlMBGLjEXF06HtG');
-        $testIsProduction = env('MIDTRANS_IS_PRODUCTION', false);
+        $testMerchantId = config('services.midtrans.merchant_id');
+        $testClientKey = config('services.midtrans.client_key');
+        $testServerKey = config('services.midtrans.server_key');
+        $testIsProduction = (bool) config('services.midtrans.is_production');
 
         if (!$testClientKey || !$testServerKey) {
-            $this->error('❌ Missing Midtrans configuration. Using fallback values for testing.');
-            // Fallback untuk testing
-            $testClientKey = 'SB-Mid-client-JV1hxBKvK54RC4PV';
-            $testServerKey = 'SB-Mid-server-vtes-EfWHAlMBGLjEXF06HtG';
+            $this->error('Missing Midtrans configuration. Set MIDTRANS_CLIENT_KEY and MIDTRANS_SERVER_KEY in .env');
+
+            return 1;
         }
 
         // Set Midtrans configuration with test values

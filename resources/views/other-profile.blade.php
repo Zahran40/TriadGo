@@ -9,13 +9,8 @@
     <title>{{ $user->name }}'s Profile | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <!-- Dark Mode Script -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <script>
         tailwind.config = {
@@ -124,32 +119,14 @@
             color: #9ca3af !important;
         }
 
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
         
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
         
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
         
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
     </style>
 </head>
 
 <body class="home-bg min-h-screen flex flex-col dark:bg-slate-900">
-    <!-- Header/Navbar -->
-    {{-- @if(Auth::user()->role === 'impor')
-        @include('layouts.navbarimportir')
-    @else
-        @include('layouts.navbarekspor')
-    @endif --}}
+    @include(Auth::user()->role === 'impor' ? 'layouts.navbarimportir' : 'layouts.navbarekspor')
 
     <!-- Main Content -->
     <main class="flex-1 container mx-auto px-6 py-16">
@@ -166,7 +143,7 @@
         <!-- Page Header -->
         <div class="text-center mb-12 slide-in">
             <h1 class="text-4xl font-bold text-blue-900 dark:text-blue-100 mb-4">{{ $user->name }}'s Profile</h1>
-            <p class="text-xl text-blue-700 dark:text-blue-300">{{ ucfirst($user->role) }} from {{ $user->country }}</p>
+            <p class="text-xl text-blue-700 dark:text-blue-300">{{ ['ekspor' => 'Exporter', 'impor' => 'Importer', 'admin' => 'Admin'][$user->role] ?? ucfirst($user->role) }} from {{ $user->country }}</p>
         </div>
 
         <div class="max-w-7xl mx-auto">
@@ -182,12 +159,12 @@
                     </div>
                     <div class="text-center md:text-left">
                         <h3 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $user->name }}</h3>
-                        <p class="text-gray-600 dark:text-gray-400 text-lg">{{ ucfirst($user->role) }}</p>
+                        <p class="text-gray-600 dark:text-gray-400 text-lg">{{ ['ekspor' => 'Exporter', 'impor' => 'Importer', 'admin' => 'Admin'][$user->role] ?? ucfirst($user->role) }}</p>
                         <p class="text-gray-500 dark:text-gray-500">{{ $user->country }}</p>
                         @if($user->role === 'ekspor')
                             <div class="mt-3">
                                 <span class="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 px-3 py-1 rounded-full text-sm font-medium">
-                                    ✅ Verified Exporter
+                                    Exporter
                                 </span>
                             </div>
                         @else
@@ -242,7 +219,7 @@
                                             <img loading="lazy" decoding="async" src="{{ asset($product->product_image) }}" 
                                                  alt="{{ $product->product_name }}" class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                         @else
-                                            <img loading="lazy" decoding="async" src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                                            <img loading="lazy" decoding="async" src="{{ asset('images/no-image.svg') }}"
                                                  alt="No Image" class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                         @endif
                                         
@@ -291,7 +268,7 @@
     <!-- Footer -->
     <footer class="bg-blue-800 dark:bg-slate-900 text-blue-100 py-6 mt-20">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -313,46 +290,6 @@
     </footer>
 
     <script>
-        // Dark Mode Toggle
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                if (darkModeToggle) darkModeToggle.checked = true;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(1.25rem)';
-                    darkModeThumb.style.backgroundColor = '#003355';
-                    darkModeThumb.style.borderColor = '#003355';
-                }
-            } else {
-                if (darkModeToggle) darkModeToggle.checked = false;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(0)';
-                    darkModeThumb.style.backgroundColor = '#fff';
-                    darkModeThumb.style.borderColor = '#ccc';
-                }
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', () => {
-                htmlElement.classList.toggle('dark');
-                if (htmlElement.classList.contains('dark')) {
-                    localStorage.setItem('darkMode', 'enabled');
-                } else {
-                    localStorage.setItem('darkMode', 'disabled');
-                }
-                updateDarkModeSwitch();
-            });
-        }
 
         // Contact User Function
         function contactUser() {
@@ -363,7 +300,7 @@
                 html: `
                     <div class="text-left space-y-2">
                         <p><strong>Name:</strong> {{ $user->name }}</p>
-                        <p><strong>Role:</strong> {{ ucfirst($user->role) }}</p>
+                        <p><strong>Role:</strong> {{ ['ekspor' => 'Exporter', 'impor' => 'Importer', 'admin' => 'Admin'][$user->role] ?? ucfirst($user->role) }}</p>
                         <p><strong>Country:</strong> {{ $user->country }}</p>
                         <p><strong>Email:</strong> {{ $user->email }}</p>
                         <p><strong>Phone:</strong> {{ $user->phone }}</p>
@@ -456,73 +393,6 @@
             checkSlide();
         });
 
-        // Sidebar mobile
-        const sidebar = document.getElementById('mobileSidebar');
-        const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-        const closeSidebarBtn = document.getElementById('closeSidebar');
-
-        if (openSidebarBtn && closeSidebarBtn) {
-            openSidebarBtn.addEventListener('click', function() {
-                sidebar.classList.remove('hidden');
-            });
-
-            closeSidebarBtn.addEventListener('click', function() {
-                sidebar.classList.add('hidden');
-            });
-
-            sidebar.addEventListener('click', function(e) {
-                if (e.target === sidebar) {
-                    sidebar.classList.add('hidden');
-                }
-            });
-        }
-
-        // SweetAlert2 Logout
-        document.getElementById('logoutBtn')?.addEventListener('click', function(e) {
-            const isDark = document.documentElement.classList.contains('dark');
-            
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function(e) {
-            const isDark = document.documentElement.classList.contains('dark');
-            
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
     </script>
 </body>
 

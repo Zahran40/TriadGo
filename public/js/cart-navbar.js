@@ -8,10 +8,7 @@
         const userIdMeta = document.querySelector('meta[name="user-id"]');
         if (!userIdMeta) {
             // Not authenticated, hide cart count
-            const cartCountElement = document.querySelector('.cart-count');
-            if (cartCountElement) {
-                cartCountElement.classList.add('hidden');
-            }
+            document.querySelectorAll('.cart-count').forEach((el) => el.classList.add('hidden'));
             return;
         }
         
@@ -26,15 +23,10 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                const cartCountElement = document.querySelector('.cart-count');
-                if (cartCountElement) {
-                    cartCountElement.textContent = data.count;
-                    if (data.count > 0) {
-                        cartCountElement.classList.remove('hidden');
-                    } else {
-                        cartCountElement.classList.add('hidden');
-                    }
-                }
+                document.querySelectorAll('.cart-count').forEach((el) => {
+                    el.textContent = data.count > 99 ? '99+' : data.count;
+                    el.classList.toggle('hidden', !(data.count > 0));
+                });
             }
         })
         .catch(error => {

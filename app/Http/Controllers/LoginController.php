@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class LoginController extends Controller
 {
@@ -25,7 +27,17 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
+        // Max 5 wrong attempts per minute for the same email + IP
+        $throttleKey = 'login:' . Str::lower($credentials['email']) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            return back()->withErrors([
+                'email' => 'Too many login attempts. Try again in ' . RateLimiter::availableIn($throttleKey) . ' seconds.',
+            ]);
+        }
+
         if (Auth::attempt($credentials)) {
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
             $user = Auth::user();
@@ -42,8 +54,10 @@ class LoginController extends Controller
             return $this->redirectToUserHome();
         }
 
+        RateLimiter::hit($throttleKey, 60);
+
         return back()->withErrors([
-            'email' => 'Email atau password salah.',
+            'email' => 'Incorrect email or password.',
         ]);
     }
 
@@ -72,7 +86,7 @@ class LoginController extends Controller
                 // Logout user dengan role yang tidak valid
                 Auth::logout();
                 return redirect()->route('login')->withErrors([
-                    'email' => 'Role tidak valid: ' . $role . '. Silakan hubungi administrator.',
+                    'email' => 'Your account has no valid role. Please contact the administrator.',
                 ]);
         }
     }
@@ -95,6 +109,6 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login')->with('success', 'Anda telah berhasil logout.');
+        return redirect()->route('login')->with('success', 'You have been logged out.');
     }
 }

@@ -3,14 +3,6 @@
 
 <head>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script>
-        (function () {
-            const darkMode = localStorage.getItem('darkMode');
-            if (darkMode === 'enabled') {
-                document.documentElement.classList.add('dark');
-            }
-        })();
-    </script>
 
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -32,9 +24,11 @@
         }
         .iti { width: 100% !important; }
     </style>
+    @include('layouts.theme')
 </head>
 
 <body>
+    <div class="theme-toggle-corner">@include('layouts.theme-toggle')</div>
     <a href="javascript:history.back()" class="back-btn-wrapper"
         style="position: absolute; top: 24px; left: 24px; z-index: 1000; text-decoration: none;">
         <button style="background: none; border: none; font-size: 2rem; color: #f59e0b; cursor: pointer;">
@@ -64,16 +58,9 @@
             <label for="country" style="color: var(--dark);">Country</label>
             <select id="country" name="country" required style="color: var(--dark); width: 100%; box-sizing: border-box;">
                 <option value="">Choose Country</option>
-                <option value="Indonesia" data-code="id" data-dial="+62">Indonesia</option>
-                <option value="Malaysia" data-code="my" data-dial="+60">Malaysia</option>
-                <option value="Singapore" data-code="sg" data-dial="+65">Singapore</option>
-                <option value="Thailand" data-code="th" data-dial="+66">Thailand</option>
-                <option value="Vietnam" data-code="vn" data-dial="+84">Vietnam</option>
-                <option value="Brunei" data-code="bn" data-dial="+673">Brunei</option>
-                <option value="Philippines" data-code="ph" data-dial="+63">Philippines</option>
-                <option value="Cambodia" data-code="kh" data-dial="+855">Cambodia</option>
-                <option value="Laos" data-code="la" data-dial="+856">Laos</option>
-                <option value="Myanmar" data-code="mm" data-dial="+95">Myanmar</option>
+                @foreach (\App\Services\SeaRoute::countries() as $country)
+                    <option value="{{ $country }}">{{ $country }}</option>
+                @endforeach
             </select>
         </div>
 
@@ -106,15 +93,14 @@
                     </svg>
                 </span>
             </div>
-            <span id="password-length-error" style="color:#EEA133; font-size:0.95em; display:none;">Password minimal 8
-                karakter</span>
+            <span id="password-length-error" style="color:#EEA133; font-size:0.95em; display:none;">Password must have at least 8 characters</span>
         </div>
 
         <div class="form-group">
             <label for="password_confirmation" style="color: var(--dark);">Confirm Password</label>
             <div style="position:relative; width: 100%;">
                 <input type="password" id="password_confirmation" name="password_confirmation" required
-                    autocomplete="off" placeholder="Ulangi password" style="padding-right:40px; width: 100%; box-sizing: border-box;">
+                    autocomplete="off" placeholder="Repeat password" style="padding-right:40px; width: 100%; box-sizing: border-box;">
                 <span id="toggleConfirmPassword"
                     style="position:absolute; right:10px; top:50%; transform:translateY(-50%); cursor:pointer; width:28px; height:28px; display:flex; align-items:center;">
                     <svg id="eyeOpenConfirm" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none"
@@ -152,13 +138,13 @@
             </div>
         </div>
 
-        <button type="submit" class="signup-btn" id="signupBtn" disabled>Daftar</button>
+        <button type="submit" class="signup-btn" id="signupBtn" disabled>Register</button>
         <a href="{{ route('login') }}" class="login-link" style="color: var(--dark);">Already have an account? Login</a>
     </form>
 
     <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@18.1.1/build/js/intlTelInput.min.js"></script>
     <script>
-        // Konfigurasi negara SEA dengan validasi yang tepat
+        // Konfigurasi negara dengan validasi yang tepat
         const countryConfig = {
             'Indonesia': { code: 'id', dial: '+62', minLength: 9, maxLength: 13, pattern: /^[0-9]{9,13}$/ },
             'Malaysia': { code: 'my', dial: '+60', minLength: 9, maxLength: 11, pattern: /^[0-9]{9,11}$/ },
@@ -172,6 +158,11 @@
             'Myanmar': { code: 'mm', dial: '+95', minLength: 9, maxLength: 10, pattern: /^[0-9]{9,10}$/ }
         };
 
+        // All other countries: 6 to 14 digits (international standard E.164)
+        for (const [name, country] of Object.entries(@json(\App\Services\SeaRoute::dialCodes()))) {
+            countryConfig[name] ??= { ...country, minLength: 6, maxLength: 14, pattern: /^[0-9]{6,14}$/ };
+        }
+
         const phoneInput = document.querySelector("#phone");
         const countrySelect = document.getElementById('country');
         const phoneError = document.getElementById('phone-error');
@@ -179,7 +170,6 @@
         // Initialize intl-tel-input
         const iti = window.intlTelInput(phoneInput, {
             initialCountry: "id",
-            onlyCountries: ["id", "my", "sg", "th", "vn", "bn", "ph", "kh", "la", "mm"],
             nationalMode: false,
             utilsScript: "https://cdn.jsdelivr.net/npm/intl-tel-input@18.1.1/build/js/utils.js"
         });
@@ -190,7 +180,7 @@
             if (selectedCountry && countryConfig[selectedCountry]) {
                 const config = countryConfig[selectedCountry];
                 iti.setCountry(config.code);
-                phoneInput.placeholder = `Contoh: ${getPlaceholder(selectedCountry)}`;
+                phoneInput.placeholder = `Example: ${getPlaceholder(selectedCountry)}`;
                 validatePhone();
             }
         });
@@ -243,20 +233,20 @@
 
             const config = countryConfig[selectedCountry];
             if (!config) {
-                phoneError.textContent = 'Negara tidak valid';
+                phoneError.textContent = 'Country is not valid';
                 phoneError.style.display = 'block';
                 return false;
             }
 
             // Validasi panjang dan pola
             if (phoneNumber.length < config.minLength || phoneNumber.length > config.maxLength) {
-                phoneError.textContent = `Nomor HP harus ${config.minLength}-${config.maxLength} digit untuk ${selectedCountry}`;
+                phoneError.textContent = `The phone number must have ${config.minLength}-${config.maxLength} digits for ${selectedCountry}`;
                 phoneError.style.display = 'block';
                 return false;
             }
 
             if (!config.pattern.test(phoneNumber)) {
-                phoneError.textContent = `Format nomor HP tidak valid untuk ${selectedCountry}`;
+                phoneError.textContent = `This phone number is not valid for ${selectedCountry}`;
                 phoneError.style.display = 'block';
                 return false;
             }
@@ -335,8 +325,8 @@
             if (!phoneValid) {
                 Swal.fire({
                     icon: 'error',
-                    title: 'Nomor HP tidak valid!',
-                    text: 'Silakan periksa nomor HP Anda.',
+                    title: 'Invalid phone number',
+                    text: 'Please check your phone number.',
                     confirmButtonColor: '#2563eb'
                 });
                 phoneInput.focus();
@@ -349,8 +339,8 @@
 
             // Show loading
             Swal.fire({
-                title: 'Mendaftar...',
-                text: 'Mohon tunggu',
+                title: 'Registering...',
+                text: 'Please wait',
                 allowOutsideClick: false,
                 showConfirmButton: false,
                 didOpen: () => {
@@ -380,7 +370,7 @@
                         const errorText = errorMessages.join('<br>');
                         return { success: false, errorText: errorText };
                     }
-                    return { success: false, errorText: data.message || 'Terjadi kesalahan saat mendaftar' };
+                    return { success: false, errorText: data.message || 'Registration failed' };
                 }
                 return { success: true, data: data };
             })
@@ -388,7 +378,7 @@
                 if (result.success) {
                     Swal.fire({
                         icon: 'success',
-                        title: 'Berhasil!',
+                        title: 'Success!',
                         html: result.data.message,
                         confirmButtonColor: '#2563eb',
                         confirmButtonText: 'Login'
@@ -398,8 +388,8 @@
                 } else {
                     Swal.fire({
                         icon: 'error',
-                        title: 'Pendaftaran Gagal!',
-                        html: result.errorText || 'Terjadi kesalahan. Silakan coba lagi.',
+                        title: 'Registration failed',
+                        html: result.errorText || 'Something went wrong. Please try again.',
                         confirmButtonColor: '#2563eb'
                     });
                 }
@@ -409,7 +399,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: 'Error!',
-                    html: 'Terjadi kesalahan jaringan. Silakan periksa koneksi Anda dan coba lagi.',
+                    html: 'Network error. Check your connection and try again.',
                     confirmButtonColor: '#2563eb'
                 });
             });

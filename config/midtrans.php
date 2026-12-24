@@ -26,6 +26,12 @@ return [
     'server_key' => env('MIDTRANS_SERVER_KEY'),
 
     /**
+     * Public https address that Midtrans calls after a payment. Sent with every payment, so it replaces the
+     * address in the Midtrans dashboard. Empty: APP_URL is used when it is a public https address.
+     */
+    'notification_url' => env('MIDTRANS_NOTIFICATION_URL'),
+
+    /**
      * Set to false for sandbox mode (testing), true for production mode (live)
      */
     'is_production' => env('MIDTRANS_IS_PRODUCTION', false),

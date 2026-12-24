@@ -10,12 +10,29 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Database\Eloquent\Model;
 
 class CheckoutOrderResource extends Resource
 {
     protected static ?string $model = CheckoutOrder::class;
+
+    public const PAYMENT_STATUSES = [
+        'pending' => 'Pending',
+        'paid' => 'Paid',
+        'failed' => 'Failed',
+        'cancelled' => 'Cancelled',
+        'expired' => 'Expired',
+        'refunded' => 'Refunded',
+    ];
+
+    public const SHIPPING_STATUSES = [
+        'pending' => 'Waiting for payment',
+        'processing' => 'Processing',
+        'shipped' => 'Shipped',
+        'in_transit' => 'In Transit',
+        'delivered' => 'Delivered',
+        'returned' => 'Returned',
+    ];
 
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
 
@@ -23,92 +40,29 @@ class CheckoutOrderResource extends Resource
     {
         return $form
             ->schema([
-                Forms\Components\TextInput::make('user_id')
-                    ->numeric()
-                    ->default(null),
-                Forms\Components\TextInput::make('order_id')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('invoice_code')
-                    ->maxLength(255)
-                    ->default(null),
-                Forms\Components\TextInput::make('tracking_number')
-                    ->maxLength(255)
-                    ->default(null),
-                Forms\Components\TextInput::make('total_amount')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('currency')
-                    ->required()
-                    ->maxLength(3)
-                    ->default('USD'),
-                Forms\Components\TextInput::make('status')
+                // Amounts and items are fixed once an order exists; only its progress can change
+                Forms\Components\TextInput::make('order_id')->disabled(),
+                Forms\Components\TextInput::make('total_amount')->prefix('$')->disabled(),
+                Forms\Components\Select::make('status')
+                    ->label('Payment status')
+                    ->options(self::PAYMENT_STATUSES)
+                    ->native(false)
+                    ->helperText('Marking an order as paid reduces the stock; leaving "paid" gives it back.')
                     ->required(),
-                Forms\Components\TextInput::make('shipping_status')
+                Forms\Components\Select::make('shipping_status')
+                    ->options(self::SHIPPING_STATUSES)
+                    ->native(false)
                     ->required(),
-                Forms\Components\TextInput::make('payment_status')
-                    ->required(),
-                Forms\Components\TextInput::make('name')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('email')
-                    ->email()
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('phone')
-                    ->tel()
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\Textarea::make('address')
-                    ->required()
-                    ->columnSpanFull(),
-                Forms\Components\TextInput::make('city')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('state')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('zip_code')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('country')
-                    ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('payment_method')
-                    ->required()
-                    ->maxLength(255)
-                    ->default('midtrans'),
-                Forms\Components\TextInput::make('payment_gateway_order_id')
-                    ->maxLength(255)
-                    ->default(null),
-                Forms\Components\TextInput::make('payment_gateway_transaction_id')
-                    ->maxLength(255)
-                    ->default(null),
-                Forms\Components\Textarea::make('payment_details')
-                    ->columnSpanFull(),
-                Forms\Components\Textarea::make('cart_items')
-                    ->required()
-                    ->columnSpanFull(),
-                Forms\Components\TextInput::make('subtotal')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('shipping_cost')
-                    ->required()
-                    ->numeric()
-                    ->default(0.10),
-                Forms\Components\TextInput::make('tax_amount')
-                    ->required()
-                    ->numeric(),
-                Forms\Components\TextInput::make('coupon_code')
-                    ->maxLength(255)
-                    ->default(null),
-                Forms\Components\TextInput::make('discount_amount')
-                    ->required()
-                    ->numeric()
-                    ->default(0.00),
-                Forms\Components\Textarea::make('notes')
-                    ->columnSpanFull(),
-                Forms\Components\DateTimePicker::make('payment_completed_at'),
+                Forms\Components\TextInput::make('tracking_number')->maxLength(255),
+                Forms\Components\TextInput::make('name')->required()->maxLength(255),
+                Forms\Components\TextInput::make('email')->email()->required()->maxLength(255),
+                Forms\Components\TextInput::make('phone')->tel()->required()->maxLength(255),
+                Forms\Components\Textarea::make('address')->required()->columnSpanFull(),
+                Forms\Components\TextInput::make('city')->required()->maxLength(255),
+                Forms\Components\TextInput::make('state')->required()->maxLength(255),
+                Forms\Components\TextInput::make('zip_code')->required()->maxLength(255),
+                Forms\Components\TextInput::make('country')->required()->maxLength(255),
+                Forms\Components\Textarea::make('notes')->columnSpanFull(),
             ]);
     }
 
@@ -185,11 +139,19 @@ class CheckoutOrderResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make(),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->defaultSort('created_at', 'desc')
+            ->bulkActions([]);
+    }
+
+    // Orders are only created by the checkout, and kept as financial records once paid
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return !in_array($record->status, ['paid', 'refunded']);
     }
 
     public static function getRelations(): array
@@ -203,7 +165,6 @@ class CheckoutOrderResource extends Resource
     {
         return [
             'index' => Pages\ListCheckoutOrders::route('/'),
-            'create' => Pages\CreateCheckoutOrder::route('/create'),
             'edit' => Pages\EditCheckoutOrder::route('/{record}/edit'),
         ];
     }

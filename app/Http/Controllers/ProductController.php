@@ -4,11 +4,11 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use App\Models\Product;
 use App\Models\ProductRequest;
-use App\Models\Notification;
 
 class ProductController extends Controller
 {
@@ -42,48 +42,40 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'product_name' => 'required|string|max:255',
-            'product_description' => 'required|string',
-            'category' => 'required|string',
-            'price' => 'required|numeric|min:0.01',
-            'stock_quantity' => 'required|integer|min:1',
-            // REMOVE product_sku validation - akan auto generate
+            'product_description' => 'required|string|max:5000',
+            'category' => 'required|string|max:255',
+            'price' => 'required|numeric|min:0.01|max:99999999',
+            'stock_quantity' => 'required|integer|min:1|max:1000000000',
             'weight' => 'required|numeric|min:0.1',
-            'country_of_origin' => 'required|string',
-            'product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120'
+            'country_of_origin' => ['required', 'string', \Illuminate\Validation\Rule::in(\App\Services\SeaRoute::countries())],
+            'product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
+            'request_id' => 'nullable|integer',
         ]);
 
         try {
-            $productData = $request->except(['product_sku']); // Remove manual SKU
+            // Only validated fields: SKU is generated and every new product waits for admin review
+            $productData = Arr::except($validated, ['request_id']);
             $productData['user_id'] = Auth::id();
+            $productData['status'] = 'pending';
 
             // Handle image upload
             if ($request->hasFile('product_image')) {
-                $image = $request->file('product_image');
-                $imageName = 'product_' . Auth::id() . '_' . time() . '.' . $image->extension();
-
-                $uploadPath = public_path('uploads/products');
-                if (!file_exists($uploadPath)) {
-                    mkdir($uploadPath, 0755, true);
-                }
-
-                $image->move($uploadPath, $imageName);
-
-                // Shrink large uploads (max 1200px, recompressed) so pages load faster
-                app(\App\Services\ImageOptimizer::class)->optimize(
-                    $uploadPath . DIRECTORY_SEPARATOR . $imageName,
-                    \App\Services\ImageOptimizer::PRODUCT_MAX_SIDE
-                );
-
-                $productData['product_image'] = 'uploads/products/' . $imageName;
+                $productData['product_image'] = Product::storeImage($request->file('product_image'), Auth::id());
             }
 
             // SKU akan auto-generate di Model boot method
             $product = Product::create($productData);
 
-            // Check if this product is related to a request and send notification
-            $this->checkAndNotifyForProductRequests($product);
+            // Link it to the accepted request it was made for; the importer is notified once it is approved
+            if (!empty($validated['request_id'])) {
+                ProductRequest::where('eksportir_user_id', Auth::id())
+                    ->where('status', ProductRequest::STATUS_APPROVED)
+                    ->whereNull('product_id')
+                    ->whereKey($validated['request_id'])
+                    ->update(['product_id' => $product->product_id]);
+            }
 
             return response()->json([
                 'success' => true,
@@ -92,161 +84,57 @@ class ProductController extends Controller
                 'status' => $product->status
             ]);
         } catch (\Exception $e) {
+            Log::error('Failed to create product: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to create product: ' . $e->getMessage()
+                'message' => 'Failed to create product. Please try again.'
             ], 500);
         }
     }
 
     public function destroy($id)
     {
-        try {
-            $product = Product::where('product_id', $id)
-                ->where('user_id', Auth::id())
-                ->first();
+        $product = $this->findOwnProduct($id);
+        $product->removeFromSale();
 
-            if (!$product) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Product not found or unauthorized'
-                ], 404);
-            }
-
-            // Delete image file if exists
-            if ($product->product_image && file_exists(public_path($product->product_image))) {
-                unlink(public_path($product->product_image));
-            }
-
-            $product->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Product deleted successfully!'
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to delete product: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => $product->exists
+                ? 'Product archived: it is part of an order, so its record is kept.'
+                : 'Product deleted successfully!'
+        ]);
     }
-
-
 
     public function updateField(Request $request, $id)
     {
-        try {
-            $product = Product::where('product_id', $id)
-                ->where('user_id', Auth::id())
-                ->firstOrFail();
+        $product = $this->findOwnProduct($id);
 
-            $field = $request->input('field');
-            $value = $request->input('value');
+        // field name used by the page => [database column, rules, label]
+        $fields = [
+            'productName' => ['product_name', 'required|string|min:3|max:255', 'Product name'],
+            'price' => ['price', 'required|numeric|min:0.01|max:99999999', 'Price'],
+            'stock' => ['stock_quantity', 'required|integer|min:0|max:1000000000', 'Stock'],
+            'weight' => ['weight', 'required|numeric|min:0.1|max:999999', 'Weight'],
+        ];
 
-            // Validate fields
-            $allowedFields = ['productName', 'price', 'stock', 'weight'];
-            if (!in_array($field, $allowedFields)) {
-                return response()->json(['success' => false, 'message' => 'Invalid field']);
-            }
+        $request->validate(['field' => 'required|string|in:' . implode(',', array_keys($fields))]);
+        [$column, $rules, $label] = $fields[$request->field];
+        $data = $request->validate(['value' => $rules], [], ['value' => strtolower($label)]);
 
-            // Map field names to database columns
-            $fieldMap = [
-                'productName' => 'product_name',
-                'price' => 'price',
-                'stock' => 'stock_quantity',
-                'weight' => 'weight'
-            ];
+        $product->update([$column => $data['value']]);
 
-            $dbField = $fieldMap[$field];
-
-            // Validate values
-            if ($field === 'productName') {
-                if (strlen($value) < 3) {
-                    return response()->json(['success' => false, 'message' => 'Product name must be at least 3 characters']);
-                }
-            } else {
-                if (!is_numeric($value) || $value < 0) {
-                    return response()->json(['success' => false, 'message' => ucfirst($field) . ' must be a positive number']);
-                }
-            }
-
-            // Update the product
-            $product->update([$dbField => $value]);
-
-            return response()->json([
-                'success' => true,
-                'message' => ucfirst($field) . ' updated successfully',
-                'value' => $value
-            ]);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to update: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => $label . ' updated successfully',
+            'value' => $product->{$column}
+        ]);
     }
 
-    /**
-     * Check if product matches any approved requests and send notifications
-     */
-    private function checkAndNotifyForProductRequests($product)
+    private function findOwnProduct($id): Product
     {
-        try {
-            // Find approved requests from current eksportir that might match this product
-            $approvedRequests = ProductRequest::where('eksportir_user_id', Auth::id())
-                                            ->where('status', ProductRequest::STATUS_APPROVED)
-                                            ->whereNull('product_id')
-                                            ->get();
+        $product = Product::where('user_id', Auth::id())->find($id);
+        abort_if(!$product, 404, 'Product not found');
 
-            foreach ($approvedRequests as $request) {
-                // Simple keyword matching - check if product name or description contains request keywords
-                $requestText = strtolower($request->request_text);
-                $productName = strtolower($product->product_name);
-                $productDesc = strtolower($product->product_description);
-                $category = strtolower($product->category);
-
-                // Extract keywords from request (simple approach)
-                $keywords = array_filter(explode(' ', $requestText), function($word) {
-                    return strlen($word) > 3 && !in_array($word, ['yang', 'dengan', 'untuk', 'dari', 'adalah', 'akan', 'dapat', 'atau', 'dan', 'ini', 'itu', 'saya', 'kami', 'mereka']);
-                });
-
-                $matched = false;
-                foreach ($keywords as $keyword) {
-                    if (strpos($productName, $keyword) !== false || 
-                        strpos($productDesc, $keyword) !== false || 
-                        strpos($category, $keyword) !== false) {
-                        $matched = true;
-                        break;
-                    }
-                }
-
-                if ($matched) {
-                    // Link the product to the request
-                    $request->update(['product_id' => $product->product_id]);
-                    
-                    // Send notification to importir
-                    Notification::createNotification(
-                        $request->importir_user_id,
-                        'Produk Tersedia!',
-                        'Eksportir ' . Auth::user()->name . ' telah menambahkan produk "' . $product->product_name . '" yang mungkin sesuai dengan permintaan Anda: "' . $request->request_text . '"',
-                        Notification::TYPE_PRODUCT_ADDED,
-                        $product->product_id,
-                        'product'
-                    );
-
-                    Log::info('Product matched with request and notification sent', [
-                        'product_id' => $product->product_id,
-                        'request_id' => $request->id,
-                        'importir_user_id' => $request->importir_user_id
-                    ]);
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('Error checking product requests', [
-                'product_id' => $product->product_id,
-                'error' => $e->getMessage()
-            ]);
-        }
+        return $product;
     }
 }

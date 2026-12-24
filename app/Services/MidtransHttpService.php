@@ -10,172 +10,185 @@ class MidtransHttpService
 {
     protected $serverKey;
     protected $isProduction;
-    protected $apiBaseUrl;
 
     public function __construct()
     {
-        $this->serverKey = config('services.midtrans.server_key') ?: env('MIDTRANS_SERVER_KEY');
-        $this->isProduction = config('services.midtrans.is_production') ?: env('MIDTRANS_IS_PRODUCTION', false);
-        $this->apiBaseUrl = $this->isProduction 
-            ? 'https://app.midtrans.com/snap/v1/transactions'
-            : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+        $this->serverKey = config('midtrans.server_key');
+        $this->isProduction = (bool) config('midtrans.is_production');
     }
 
     /**
-     * Create Snap Token using Laravel HTTP client
+     * Payment methods of our own payment page. "snap" is the hosted page of Midtrans with every other method.
      */
-    public function createSnapToken(CheckoutOrder $order)
+    public const METHODS = [
+        'card' => 'Credit or debit card',
+        'qris' => 'QRIS',
+        'gopay' => 'GoPay',
+        'shopeepay' => 'ShopeePay',
+        'bca' => 'BCA',
+        'mandiri' => 'Mandiri',
+        'bni' => 'BNI',
+        'bri' => 'BRI',
+        'permata' => 'Permata',
+        'indomaret' => 'Indomaret',
+        'alfamart' => 'Alfamart',
+        'snap' => 'Other methods',
+    ];
+
+    /**
+     * Start a payment with the chosen method and store what the customer needs to finish it
+     * (account number, QR code, payment code or page) in payment_details.charge.
+     *
+     * Midtrans accepts an order ID only once, so every attempt gets its own: "<order id>-P<number>".
+     */
+    public function charge(CheckoutOrder $order, string $method, ?string $cardToken, string $returnUrl): array
     {
-        try {
-            // Convert USD to IDR for Midtrans (Midtrans only accepts IDR)
-            $amountInIDR = $this->convertToIDR($order->total_amount, $order->currency);            // Prepare transaction parameters with enhanced payment methods
-            $params = [
-                'transaction_details' => [
-                    'order_id' => $order->order_id,
-                    'gross_amount' => $amountInIDR
-                ],
-                'customer_details' => [
-                    'first_name' => $order->first_name,
-                    'last_name' => $order->last_name,
-                    'email' => $order->email,
-                    'phone' => $order->phone,
-                    'billing_address' => [
-                        'first_name' => $order->first_name,
-                        'last_name' => $order->last_name,
-                        'address' => $order->address,
-                        'city' => $order->city,
-                        'postal_code' => $order->zip_code,
-                        'country_code' => $this->convertToISO3CountryCode($order->country)
-                    ]
-                ],
-                'item_details' => $this->buildItemDetails($order),
-                // ✅ COMPREHENSIVE PAYMENT METHODS - Optimized for Payment Simulator
-                'enabled_payments' => [
-                    // E-Wallet Methods (Simulator Compatible Order)
-                    'gopay',           // GoPay - Priority 1 (simplest for simulator)
-                    'qris',            // QRIS Universal - Priority 2
-                    'shopeepay',       // ShopeePay - Priority 3
-                    
-                    // Credit/Debit Cards  
-                    'credit_card',     // Credit Card
-                    
-                    // Bank Transfer & Virtual Account
-                    'bca_va',          // BCA Virtual Account
-                    'bni_va',          // BNI Virtual Account  
-                    'bri_va',          // BRI Virtual Account
-                    'permata_va',      // Permata Virtual Account
-                    'bank_transfer',   // Manual bank transfer
-                    'echannel',        // Mandiri ClickPay
-                    
-                    // Convenience Store
-                    'cstore',          // Indomaret, Alfamart
-                    
-                    // Cardless Credit
-                    'akulaku'          // Akulaku PayLater
-                ],
-                
-                // ✅ CREDIT CARD CONFIGURATION
-                'credit_card' => [
-                    'secure' => true,
-                    'channel' => 'migs',
-                    'bank' => 'bca',
-                    'save_card' => false,
-                    'save_token_id' => false
-                ],
-                
-                // ✅ QRIS CONFIGURATION - Simplified for Payment Simulator
-                'qris' => [
-                    'acquirer' => 'gopay'  // Use gopay acquirer for better simulator compatibility
-                ],
-                
-                // ✅ GOPAY CONFIGURATION - Simplified for Payment Simulator
-                'gopay' => [
-                    'enable_callback' => true,
-                    'callback_url' => url('/midtrans/callback')
-                    // Remove complex payment_options and account_id for simulator compatibility
-                ],
-                
-                // ✅ SHOPEEPAY CONFIGURATION  
-                'shopeepay' => [
-                    'callback_url' => url('/midtrans/callback')
-                ],
-                
-                // ✅ BANK TRANSFER CONFIGURATION
-                'bank_transfer' => [
-                    'bank' => ['bca', 'bni', 'bri', 'permata', 'mandiri'],
-                    'va_numbers' => [
-                        'bca' => ['va_number' => '12345678901'],
-                        'bni' => ['va_number' => '12345678902']
-                    ]
-                ],
-                
-                // ✅ CONVENIENCE STORE CONFIGURATION
-                'cstore' => [
-                    'store' => 'indomaret',
-                    'message' => 'Payment for TriadGO Order'
-                ],
-                
-                // ✅ SANDBOX SPECIFIC CONFIGURATION
-                'custom_expiry' => [
-                    'order_time' => date('Y-m-d H:i:s O'),
-                    'expiry_duration' => 60,
-                    'unit' => 'minute'
-                ],
-                
-                // ✅ ADVANCED PAYMENT PREFERENCES - Simplified for Payment Simulator
-                'payment_options' => [
-                    'enabled_payments' => [
-                        // E-Wallet Priority (most compatible in sandbox simulator)
-                        'gopay',           // ✅ GoPay - Primary e-wallet
-                        'qris',            // ✅ QRIS - Universal QR
-                        'shopeepay',       // ✅ ShopeePay
-                        
-                        // Traditional Methods
-                        'credit_card',     // ✅ Credit card
-                        'bca_va',
-                        'bni_va', 
-                        'bri_va',
-                        'bank_transfer',
-                        'echannel',
-                        'cstore'
-                    ]
-                ],
-                
-                // ✅ SANDBOX ENVIRONMENT OPTIMIZATION
-                'custom_field_1' => 'SANDBOX_SIMULATOR',  // Flag for Midtrans to optimize for simulator
-                
-                'callbacks' => [
-                    'finish' => url("/checkout/success?order=" . $order->order_id),
-                    'unfinish' => url("/checkout/pending?order=" . $order->order_id),
-                    'error' => url("/checkout/error?order=" . $order->order_id)
-                ]
-            ];
+        $previous = $order->payment_details['charge'] ?? null;
+        $previousId = $order->payment_gateway_order_id;
+        $attempt = (int) ($order->payment_details['attempt'] ?? 0) + 1;
+        $attemptId = "{$order->order_id}-P{$attempt}";
+        $minutes = (int) floor(now()->diffInMinutes($order->paymentExpiresAt()));
 
-            Log::info('Midtrans HTTP Request Parameters', $params);
+        // Saved before calling Midtrans: a late "cancel" message of the old attempt no longer belongs to this order
+        $order->update([
+            'payment_gateway_order_id' => $attemptId,
+            'payment_details' => array_merge($order->payment_details ?? [], ['attempt' => $attempt, 'charge' => null]),
+        ]);
 
-            // Make HTTP request to Midtrans API
-            $response = Http::withHeaders([
-                'Accept' => 'application/json',
-                'Content-Type' => 'application/json',
-                'Authorization' => 'Basic ' . base64_encode($this->serverKey . ':')
-            ])->post($this->apiBaseUrl, $params);
+        if ($previous && $previousId) {
+            $this->cancel($previousId);
+        }
 
-            if ($response->successful()) {
-                $data = $response->json();
-                Log::info('Midtrans HTTP Response Success', $data);
-                return $data['token'];
-            } else {
-                Log::error('Midtrans HTTP Response Error', [
-                    'status' => $response->status(),
-                    'body' => $response->body()
+        $items = $this->buildItemDetails($order);
+        $common = [
+            'transaction_details' => ['order_id' => $attemptId, 'gross_amount' => $this->grossAmount($order)],
+            'item_details' => $items,
+            'customer_details' => $this->customerDetails($order),
+        ];
+
+        if ($method === 'snap') {
+            $response = $this->request()->post($this->isProduction
+                ? 'https://app.midtrans.com/snap/v1/transactions'
+                : 'https://app.sandbox.midtrans.com/snap/v1/transactions', $common + [
+                    'credit_card' => ['secure' => true],
+                    'expiry' => ['unit' => 'minute', 'duration' => $minutes],
+                    'callbacks' => ['finish' => $returnUrl],
+                ])->throw()->json();
+            $charge = ['kind' => 'redirect', 'url' => $response['redirect_url']];
+        } else {
+            $response = $this->request()->post($this->apiUrl('charge'), $common + [
+                'custom_expiry' => ['order_time' => now()->format('Y-m-d H:i:s O'), 'expiry_duration' => $minutes, 'unit' => 'minute'],
+            ] + $this->methodDetails($method, $cardToken, $returnUrl))->json();
+            $code = (string) ($response['status_code'] ?? '');
+
+            if (!in_array($code, ['200', '201'], true)) {
+                Log::warning('Midtrans refused a charge', [
+                    'order_id' => $attemptId, 'method' => $method, 'status_code' => $code, 'message' => $response['status_message'] ?? null,
                 ]);
-                throw new \Exception('Failed to create payment token: ' . $response->body());
+                throw new PaymentRefused($method === 'card' && $code === '202'
+                    ? 'Your bank declined this card. Try another card or another payment method.'
+                    : self::METHODS[$method] . ' is not available right now. Please choose another payment method.');
             }
 
-        } catch (\Exception $e) {
-            Log::error('Midtrans HTTP Service Error: ' . $e->getMessage());
-            throw $e;
+            $charge = $this->instructions($method, $response);
+            if (($response['transaction_status'] ?? null) !== 'pending') {
+                $order->applyMidtransStatus($response); // a card without 3-D Secure can be paid at once
+            }
         }
+
+        $charge += ['method' => $method, 'label' => self::METHODS[$method]];
+        $order->update(['payment_details' => array_merge($order->payment_details ?? [], ['charge' => $charge])]);
+
+        return $charge;
+    }
+
+    /** Exactly the sum of the items in rupiah; Midtrans refuses any other amount */
+    public function grossAmount(CheckoutOrder $order): int
+    {
+        return array_sum(array_map(fn ($item) => $item['price'] * $item['quantity'], $this->buildItemDetails($order)));
+    }
+
+    /** Stop an attempt that has not been paid. Fails harmlessly when nothing was started. */
+    public function cancel(string $attemptId): void
+    {
+        try {
+            // "expire" works for every waiting payment; a card in progress can only be cancelled
+            $result = $this->request()->post($this->apiUrl("{$attemptId}/expire"))->json('status_code');
+            if (!in_array((string) $result, ['407', '404'], true)) {
+                $this->request()->post($this->apiUrl("{$attemptId}/cancel"));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Could not cancel a Midtrans attempt: ' . $e->getMessage(), ['order_id' => $attemptId]);
+        }
+    }
+
+    private function request(): \Illuminate\Http\Client\PendingRequest
+    {
+        $url = $this->notificationUrl();
+
+        return Http::timeout(20)->connectTimeout(5)->acceptJson()->asJson()->withBasicAuth((string) $this->serverKey, '')
+            ->withHeaders($url ? ['X-Override-Notification' => $url] : []);
+    }
+
+    /**
+     * Where Midtrans reports a payment. On a local computer there is no such address: the payment page then
+     * asks Midtrans for the status itself.
+     */
+    public function notificationUrl(): ?string
+    {
+        if ($url = config('midtrans.notification_url')) {
+            return $url;
+        }
+        $app = rtrim((string) config('app.url'), '/');
+
+        return str_starts_with($app, 'https://') ? "{$app}/api/midtrans/notification" : null;
+    }
+
+    private function apiUrl(string $path): string
+    {
+        return ($this->isProduction ? 'https://api.midtrans.com/v2/' : 'https://api.sandbox.midtrans.com/v2/') . $path;
+    }
+
+    private function customerDetails(CheckoutOrder $order): array
+    {
+        [$firstName, $lastName] = array_pad(explode(' ', trim($order->name), 2), 2, '');
+
+        return [
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $order->email,
+            'phone' => $order->phone,
+        ];
+    }
+
+    private function methodDetails(string $method, ?string $cardToken, string $returnUrl): array
+    {
+        return match ($method) {
+            'card' => ['payment_type' => 'credit_card', 'credit_card' => ['token_id' => $cardToken, 'authentication' => true]],
+            'qris' => ['payment_type' => 'qris', 'qris' => ['acquirer' => 'gopay']],
+            'gopay' => ['payment_type' => 'gopay', 'gopay' => ['enable_callback' => true, 'callback_url' => $returnUrl]],
+            'shopeepay' => ['payment_type' => 'shopeepay', 'shopeepay' => ['callback_url' => $returnUrl]],
+            'mandiri' => ['payment_type' => 'echannel', 'echannel' => ['bill_info1' => 'Payment for', 'bill_info2' => 'TriadGO order']],
+            'indomaret', 'alfamart' => ['payment_type' => 'cstore', 'cstore' => ['store' => $method, 'message' => 'TriadGO order']],
+            default => ['payment_type' => 'bank_transfer', 'bank_transfer' => ['bank' => $method]],
+        };
+    }
+
+    /** The part of the answer of Midtrans that the customer needs */
+    private function instructions(string $method, array $response): array
+    {
+        $actions = array_column($response['actions'] ?? [], 'url', 'name');
+
+        return match ($method) {
+            'card' => ['kind' => 'card', 'url' => $response['redirect_url'] ?? null],
+            'qris', 'gopay' => ['kind' => 'qr', 'qr' => $actions['generate-qr-code'] ?? null, 'url' => $actions['deeplink-redirect'] ?? null],
+            'shopeepay' => ['kind' => 'redirect', 'url' => $actions['deeplink-redirect'] ?? null],
+            'mandiri' => ['kind' => 'code', 'codes' => ['Company code' => $response['biller_code'], 'Bill key' => $response['bill_key']]],
+            'indomaret', 'alfamart' => ['kind' => 'code', 'codes' => ['Payment code' => $response['payment_code']]],
+            default => ['kind' => 'code', 'codes' => [
+                'Virtual account number' => $response['permata_va_number'] ?? $response['va_numbers'][0]['va_number'],
+            ]],
+        };
     }
 
     /**
@@ -184,7 +197,7 @@ class MidtransHttpService
     private function convertToIDR($amount, $currency)
     {
         if ($currency === 'IDR') {
-            return (int) $amount;
+            return (int) round($amount);
         }
 
         // Simple conversion rates (in production, use live rates)
@@ -199,8 +212,10 @@ class MidtransHttpService
         ];
 
         $rate = $rates[$currency] ?? 15000; // Default to USD rate
-        return (int) ($amount * $rate);
-    }    /**
+        return (int) round($amount * $rate);
+    }
+
+    /**
      * Build item details for Midtrans
      */
     private function buildItemDetails(CheckoutOrder $order)
@@ -215,7 +230,7 @@ class MidtransHttpService
                 'id' => $item['product_id'] ?? 'PRODUCT-' . rand(1000, 9999),
                 'price' => $priceInIDR,
                 'quantity' => $item['quantity'] ?? 1,
-                'name' => $item['product_name'] ?? $item['name'] ?? 'Product',
+                'name' => mb_substr($item['product_name'] ?? $item['name'] ?? 'Product', 0, 50), // Midtrans limit
                 'brand' => 'TriadGO',
                 'category' => 'Products',
                 'merchant_name' => 'TriadGO'
@@ -279,53 +294,19 @@ class MidtransHttpService
                 return false;
             }
 
-            $order = CheckoutOrder::where('order_id', $orderId)->first();
+            // Each attempt has its own ID: "<order id>-P<number>"
+            $order = CheckoutOrder::where('order_id', preg_replace('/-P\d+$/', '', $orderId))->first();
             
             if (!$order) {
                 Log::warning('Order not found for notification', ['order_id' => $orderId]);
                 return false;
             }
 
-            // Handle different transaction statuses
-            if ($transactionStatus == 'capture') {
-                if ($fraudStatus == 'accept') {
-                    $order->markAsPaid($transactionId, $notificationData);
-                    Log::info('Order marked as PAID via capture', [
-                        'order_id' => $orderId,
-                        'transaction_id' => $transactionId
-                    ]);
-                } else {
-                    $order->update(['status' => 'failed']);
-                    Log::warning('Order marked as FAILED due to fraud capture', [
-                        'order_id' => $orderId,
-                        'fraud_status' => $fraudStatus
-                    ]);
-                }
-            } elseif ($transactionStatus == 'settlement') {
-                // Settlement always means payment successful (no fraud check needed)
-                $order->markAsPaid($transactionId, $notificationData);
-                Log::info('Order marked as PAID via settlement', [
-                    'order_id' => $orderId,
-                    'transaction_id' => $transactionId,
-                    'payment_type' => $paymentType
-                ]);
-            } elseif ($transactionStatus == 'pending') {
-                // Payment pending - keep current status
-                $order->update(['status' => 'pending']);
-                Log::info('Order status updated to pending', ['order_id' => $orderId]);
-            } elseif (in_array($transactionStatus, ['deny', 'expire', 'cancel', 'failure'])) {
-                // Payment failed
-                $order->update(['status' => 'failed']);
-                Log::info('Order marked as FAILED', [
-                    'order_id' => $orderId,
-                    'reason' => $transactionStatus
-                ]);
-            } else {
-                Log::warning('Unknown transaction status received', [
-                    'order_id' => $orderId,
-                    'transaction_status' => $transactionStatus,
-                    'full_data' => $notificationData
-                ]);
+            $order->applyMidtransStatus($notificationData);
+
+            if ($order->status === 'paid' && in_array($transactionStatus, ['settlement', 'capture'])
+                && $order->payment_gateway_transaction_id && $order->payment_gateway_transaction_id !== $transactionId) {
+                Log::alert('Order was paid twice, refund the second payment', ['order_id' => $orderId, 'transaction_id' => $transactionId]);
             }
 
             // Log successful processing for dashboard sync
@@ -355,18 +336,13 @@ class MidtransHttpService
     public function getTransactionStatus($orderId)
     {
         try {
-            $statusUrl = $this->isProduction 
-                ? "https://api.midtrans.com/v2/{$orderId}/status"
-                : "https://api.sandbox.midtrans.com/v2/{$orderId}/status";
-
-            $response = Http::withHeaders([
-                'Accept' => 'application/json',
-                'Content-Type' => 'application/json',
-                'Authorization' => 'Basic ' . base64_encode($this->serverKey . ':')
-            ])->get($statusUrl);
+            $response = $this->request()->get($this->apiUrl("{$orderId}/status"));
 
             if ($response->successful()) {
                 return $response->json();
+            } elseif ($response->status() === 404) {
+                // Midtrans knows no payment attempt for this order
+                return ['status_code' => '404'];
             } else {
                 Log::error('Failed to get transaction status', [
                     'order_id' => $orderId,
@@ -380,33 +356,5 @@ class MidtransHttpService
             Log::error('Error getting transaction status: ' . $e->getMessage());
             return null;
         }
-    }
-
-    /**
-     * Convert ISO 2-letter country code to ISO 3-letter country code for Midtrans
-     */
-    private function convertToISO3CountryCode($countryCode)
-    {
-        $mapping = [
-            'ID' => 'IDN', // Indonesia
-            'MY' => 'MYS', // Malaysia
-            'SG' => 'SGP', // Singapore
-            'TH' => 'THA', // Thailand
-            'PH' => 'PHL', // Philippines
-            'VN' => 'VNM', // Vietnam
-            'BN' => 'BRN', // Brunei
-            'LA' => 'LAO', // Laos
-            'KH' => 'KHM', // Cambodia
-            'MM' => 'MMR', // Myanmar
-            'US' => 'USA', // United States
-            'GB' => 'GBR', // United Kingdom
-            'AU' => 'AUS', // Australia
-            'JP' => 'JPN', // Japan
-            'KR' => 'KOR', // South Korea
-            'CN' => 'CHN', // China
-            'IN' => 'IND', // India
-        ];
-
-        return $mapping[$countryCode] ?? 'IDN'; // Default to Indonesia
     }
 }

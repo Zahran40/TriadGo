@@ -6,11 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TriadGO</title>
     @vite('resources/css/app.css')
+    <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <script type="module">
-        import 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4'
-
+    <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -88,8 +89,8 @@
                 Send Us Testimonials
             </a>
         </div>
-        <div class="md:w-1/2 mt-10 md:mt-0">
-            <img src="triadgo.jpg" alt="Ekspor Impor" class="floating-img ml-7" />
+        <div class="w-full md:w-1/2 min-w-0 mt-10 md:mt-0">
+            <x-ship-map :voyages="$voyages" />
         </div>
     </section>
 
@@ -276,12 +277,12 @@
         <!-- ✅ UPDATED: Form action to use route -->
         <form action="{{ route('contactus.store') }}" method="POST" class="space-y-4">
             @csrf
-            <input class="w-full border dark:text-black border-gray-300 p-3 rounded focus:border-primary input-animate"
+            <input class="w-full border border-gray-300 p-3 rounded focus:border-primary input-animate"
                 name="name" type="text" placeholder="Your Name" required value="{{ old('name') }}" />
-            <input class="w-full border dark:text-black border-gray-300 p-3 rounded focus:border-primary input-animate"
+            <input class="w-full border border-gray-300 p-3 rounded focus:border-primary input-animate"
                 name="email" type="email" placeholder="Email" required value="{{ old('email') }}" />
             <textarea
-                class="w-full border dark:text-black border-gray-300 p-3 rounded focus:border-primary input-animate"
+                class="w-full border border-gray-300 p-3 rounded focus:border-primary input-animate"
                 name="message" rows="5" placeholder="Message" required>{{ old('message') }}</textarea>
             <button class="bg-amber-500 text-white px-6 py-3 rounded hover:bg-blue-600 transition-colors w-full"
                 type="submit">Send Message</button>
@@ -290,7 +291,7 @@
 
     <footer class="bg-blue-800 text-blue-100 py-6 mt-auto">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6 wiggle" fill="currentColor"
@@ -320,41 +321,6 @@
     </footer>
 
     <script>
-        const isDarkMode = document.documentElement.classList.contains('dark');
-
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                darkModeToggle.checked = true;
-                darkModeThumb.style.transform = 'translateX(1.25rem)';
-                darkModeThumb.style.backgroundColor = '#003355';
-                darkModeThumb.style.borderColor = '#003355';
-            } else {
-                darkModeToggle.checked = false;
-                darkModeThumb.style.transform = 'translateX(0)';
-                darkModeThumb.style.backgroundColor = '#fff';
-                darkModeThumb.style.borderColor = '#ccc';
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        darkModeToggle.addEventListener('change', () => {
-            htmlElement.classList.toggle('dark');
-            if (htmlElement.classList.contains('dark')) {
-                localStorage.setItem('darkMode', 'enabled');
-            } else {
-                localStorage.setItem('darkMode', 'disabled');
-            }
-            updateDarkModeSwitch();
-        });
 
         // Scroll to section with slide
         function scrollToSectionWithSlide(sectionId) {
@@ -396,38 +362,6 @@
             window.addEventListener('scroll', checkSlide);
             checkSlide();
         });
-
-        // Sidebar mobile
-        const sidebar = document.getElementById('mobileSidebar');
-        const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-        const closeSidebarBtn = document.getElementById('closeSidebar');
-
-        if (openSidebarBtn && closeSidebarBtn) {
-            openSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.remove('hidden');
-            });
-
-            closeSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.add('hidden');
-            });
-
-            // Tutup sidebar jika klik di luar sidebar
-            sidebar.addEventListener('click', function (e) {
-                if (e.target === sidebar) {
-                    sidebar.classList.add('hidden');
-                }
-            });
-
-            // Scroll to section dari sidebar
-            sidebar.querySelectorAll('a[href^="#"]').forEach(link => {
-                link.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    sidebar.classList.add('hidden');
-                    const targetId = this.getAttribute('href').substring(1);
-                    scrollToSectionWithSlide(targetId);
-                });
-            });
-        }
 
         // Enhanced form validation
         document.querySelector('form').addEventListener('submit', function (event) {

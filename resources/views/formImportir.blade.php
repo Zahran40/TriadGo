@@ -8,10 +8,9 @@
     <title>TriadGo - Checkout</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
     <!-- Payment Gateway Scripts -->
-    <script src="https://app.sandbox.midtrans.com/snap/snap.js"
-        data-client-key="{{ config('services.midtrans.client_key') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     <script>
@@ -67,22 +66,6 @@
             margin: auto;
         }
 
-        /* SweetAlert2 Dark Mode Fix*/
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
     </style>
 </head>
 
@@ -220,77 +203,11 @@
                             <select id="country" name="country" required
                                 class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg px-3 py-2">
                                 <option value="">Select Country</option>
-                                <option value="Indonesia">Indonesia</option>
-                                <option value="Malaysia">Malaysia</option>
-                                <option value="Singapore">Singapore</option>
-                                <option value="Thailand">Thailand</option>
-                                <option value="Philippines">Philippines</option>
-                                <option value="Vietnam">Vietnam</option>
-                                <option value="Other">Other</option>
+                                @foreach (\App\Services\SeaRoute::countries() as $country)
+                                    <option value="{{ $country }}">{{ $country }}</option>
+                                @endforeach
                             </select>
-                        </div> <!-- Payment Method -->
-                        <div class="border-t border-gray-200 dark:border-gray-600 pt-6 mt-6">
-                            <h3 class="text-lg font-semibold text-blue-900 dark:text-blue-100 mb-4">Payment Method</h3>
-
-                            <!-- Midtrans Payment Only -->
-                            <div class="payment-method-container">
-                                <label
-                                    class="payment-option custom-radio flex flex-col items-center justify-center min-h-[160px] p-6 border-2 border-blue-500 rounded-xl cursor-pointer bg-blue-50 dark:bg-blue-900/30 transition-all w-full text-center">
-                                    <input type="radio" name="paymentMethod" value="midtrans" class="mb-3"
-                                        id="midtransRadio" checked />
-                                    <div class="flex flex-col items-center w-full">
-                                        <div
-                                            class="w-20 h-12 mb-3 bg-white rounded-lg border flex items-center justify-center shadow-sm">
-                                            <svg width="60" height="24" viewBox="0 0 120 48" fill="none">
-                                                <rect width="120" height="48" rx="8" fill="#00AEEF" />
-                                                <text x="60" y="30" font-family="Arial, sans-serif" font-size="12"
-                                                    font-weight="bold" text-anchor="middle" fill="white">MIDTRANS</text>
-                                            </svg>
-                                        </div>
-                                        <div class="font-semibold text-blue-900 dark:text-blue-100 text-lg">Midtrans
-                                            Payment Gateway</div>
-                                        <div class="text-sm text-gray-600 dark:text-gray-300 mb-3">Credit Card, Debit,
-                                            E-Wallet, Bank Transfer, QRIS</div>
-                                        <div class="grid grid-cols-4 gap-2 mt-2 w-full max-w-xs">
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                Visa</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                Mastercard</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                GoPay</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                OVO</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                DANA</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                ShopeePay</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                QRIS</div>
-                                            <div class="text-xs bg-gray-100 dark:bg-gray-700 p-1 rounded text-center">
-                                                Bank</div>
-                                        </div>
-                                    </div>
-                                </label>
-                            </div>
-
-                            <!-- Payment Info -->
-                            <div class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                                <div class="flex items-start">
-                                    <svg class="w-5 h-5 text-blue-600 mt-0.5 mr-2" fill="currentColor"
-                                        viewBox="0 0 20 20">
-                                        <path fill-rule="evenodd"
-                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                                            clip-rule="evenodd"></path>
-                                    </svg>
-                                    <div class="text-sm text-blue-800 dark:text-blue-200">
-                                        <p class="font-medium">Secure Payment Processing</p>
-                                        <p>Your payment is processed securely through Midtrans. You'll be redirected to
-                                            complete your payment after clicking "Proceed to Payment".</p>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
-
 
                         <!-- Order Notes -->
                         <div>
@@ -305,7 +222,7 @@
                         <div class="pt-6">
                             <button type="submit" id="proceedToPaymentBtn"
                                 class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                                <span id="proceedBtnText">Proceed to Payment</span>
+                                <span id="proceedBtnText">Continue to Payment</span>
                                 <span id="proceedBtnLoader" class="hidden">Processing...</span>
                             </button>
                         </div>
@@ -318,508 +235,85 @@
     <!-- Footer -->
     <footer class="bg-blue-900 dark:bg-slate-900 text-blue-100 py-6 mt-auto">
         <div class="container mx-auto px-6 text-center">
-            <p>© 2025 TriadGO. All rights reserved. | Secure payments powered by Midtrans</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved. | Secure payments powered by Midtrans</p>
         </div>
     </footer>
 
     <!-- JavaScript -->
     <script>
-        const isDarkMode = document.documentElement.classList.contains('dark');
-
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                darkModeToggle.checked = true;
-                darkModeThumb.style.transform = 'translateX(1.25rem)';
-                darkModeThumb.style.backgroundColor = '#003355';
-                darkModeThumb.style.borderColor = '#003355';
-            } else {
-                darkModeToggle.checked = false;
-                darkModeThumb.style.transform = 'translateX(0)';
-                darkModeThumb.style.backgroundColor = '#fff';
-                darkModeThumb.style.borderColor = '#ccc';
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        darkModeToggle.addEventListener('change', () => {
-            htmlElement.classList.toggle('dark');
-            if (htmlElement.classList.contains('dark')) {
-                localStorage.setItem('darkMode', 'enabled');
-            } else {
-                localStorage.setItem('darkMode', 'disabled');
-            }
-            updateDarkModeSwitch();
-        });
-
-        // Global variables
         let cartItems = [];
-        let cartTotal = 0;
-        let orderData = {};
+        const byId = (id) => document.getElementById(id);
+        const money = (value) => '$' + Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        // Helper function to get proper product image URL
-        function getProductImageUrl(imagePath) {
-            if (!imagePath) {
-                return 'https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png';
-            }
+        // Items, stock and totals always come from the server
+        function showCart({ cart_items, totals }) {
+            cartItems = cart_items;
+            const empty = cartItems.length === 0;
+            byId('emptyCartMessage').classList.toggle('hidden', !empty);
+            byId('pricingBreakdown').classList.toggle('hidden', empty);
+            byId('subtotalAmount').textContent = money(totals.subtotal);
+            byId('shippingAmount').textContent = money(totals.shipping_cost);
+            byId('taxAmount').textContent = money(totals.tax_amount);
+            byId('totalAmount').textContent = money(totals.total_amount);
 
-            // If it's already a full URL (starts with http/https)
-            if (imagePath.startsWith('http')) {
-                return imagePath;
-            }
-
-            // If it already starts with uploads/, don't add it again
-            if (imagePath.startsWith('uploads/')) {
-                return '/' + imagePath;
-            }
-
-            // If it already starts with /uploads/, use as is
-            if (imagePath.startsWith('/uploads/')) {
-                return imagePath;
-            }
-
-            // Otherwise, assume it's just the filename and add the uploads/products/ path
-            return '/uploads/products/' + imagePath;
-        }
-
-        // Initialize page
-        document.addEventListener('DOMContentLoaded', function () {
-            console.log('Checkout page initialized');
-            loadCartItems();
-            setupEventHandlers();
-        });
-
-        // Load cart items from database
-        function loadCartItems() {
-            console.log('Loading cart items...');
-
-            fetch('/cart', {
-                method: 'GET',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                }
-            })
-                .then(response => {
-                    console.log('Cart response status:', response.status);
-                    if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}`);
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    console.log('Cart data received:', data);
-                    if (data.success && data.cart_items) {
-                        cartItems = data.cart_items;
-                        cartTotal = parseFloat(data.cart_total) || 0;
-                        displayCartItems();
-                        updatePricing();
-                    } else {
-                        console.log('No cart items found');
-                        displayEmptyCart();
-                    }
-                })
-                .catch(error => {
-                    console.error('Error loading cart:', error);
-                    displayEmptyCart();
-                });
-        }
-
-        // Display cart items
-        function displayCartItems() {
-            const container = document.getElementById('cartItemsContainer');
-            const emptyMessage = document.getElementById('emptyCartMessage');
-            const pricingBreakdown = document.getElementById('pricingBreakdown');
-
-            if (!cartItems || cartItems.length === 0) {
-                displayEmptyCart();
-                return;
-            }
-
-            // Hide empty message and show pricing
-            emptyMessage.classList.add('hidden');
-            pricingBreakdown.classList.remove('hidden');
-
-            let html = '';
-            cartItems.forEach((item, index) => {
-                const itemTotal = parseFloat(item.price) * parseInt(item.quantity);
-                html += `                <div class="flex items-center space-x-4 p-4 border border-gray-200 dark:border-gray-600 rounded-lg">                    <img src="${getProductImageUrl(item.product.product_image)}" 
-                         alt="${item.product.product_name}" 
-                         class="w-16 h-16 object-cover rounded-lg shadow-sm"
-                         onerror="this.src='https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png'">
-                    <div class="flex-1">
-                        <h3 class="font-semibold text-blue-900 dark:text-blue-100">${item.product.product_name}</h3>
-                        <p class="text-sm text-gray-600 dark:text-gray-300">Origin: ${item.product.country_of_origin}</p>
-                        <p class="text-sm text-gray-600 dark:text-gray-300">Weight: ${item.product.weight}kg</p>
-                        <p class="text-sm text-gray-600 dark:text-gray-300">SKU: ${item.product.product_sku}</p>
-                        <div class="flex items-center mt-2">
-                            <label class="text-sm text-gray-600 dark:text-gray-300 mr-2">Qty:</label>
-                            <select class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 text-sm" 
-                                    onchange="updateItemQuantity(${item.id}, this.value)">
-                                ${generateQuantityOptions(parseInt(item.quantity))}
-                            </select>
-                            <button onclick="removeCartItem(${item.id})" 
-                                    class="ml-3 text-red-500 hover:text-red-700 text-sm">
-                                Remove
-                            </button>
+            const blocked = cartItems.some((item) => !available(item));
+            byId('proceedToPaymentBtn').disabled = empty || blocked;
+            byId('cartItemsContainer').innerHTML = cartItems.map((item) => {
+                const p = item.product;
+                return `
+                <div class="flex flex-wrap items-center gap-4 p-4 border border-gray-200 rounded-lg">
+                    <img src="${escapeHtml(p.image_url)}" alt="" class="w-16 h-16 object-cover rounded-lg">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="font-semibold text-blue-900">${escapeHtml(p.product_name)}</h3>
+                        <p class="text-sm text-gray-600">${escapeHtml(p.country_of_origin)} &middot; ${escapeHtml(p.weight)} kg &middot; ${money(p.price)} each</p>
+                        ${available(item) ? '' : `<p class="text-sm text-red-600">${p.status === 'approved' ? `Only ${escapeHtml(p.stock_quantity)} left in stock` : 'No longer available'}. Change the quantity or remove it.</p>`}
+                        <div class="flex items-center gap-3 mt-2">
+                            <input type="number" min="1" max="${escapeHtml(p.stock_quantity)}" value="${escapeHtml(item.quantity)}" data-quantity="${escapeHtml(item.id)}"
+                                aria-label="Quantity" class="border border-gray-300 rounded" style="width: 90px; padding: .35rem .6rem">
+                            <button type="button" data-remove="${escapeHtml(item.id)}" class="text-red-600 hover:underline text-sm">Remove</button>
                         </div>
                     </div>
-                    <div class="text-right">
-                        <p class="font-semibold text-blue-900 dark:text-blue-100">$${itemTotal.toFixed(2)}</p>
-                        <p class="text-sm text-gray-600 dark:text-gray-300">$${parseFloat(item.price).toFixed(2)} each</p>
-                    </div>
-                </div>
-                `;
-            });
-
-            container.innerHTML = html;
+                    <p class="font-semibold text-blue-900">${money(p.price * item.quantity)}</p>
+                </div>`;
+            }).join('');
         }
+        const available = (item) => item.product.status === 'approved' && item.quantity <= item.product.stock_quantity;
 
-        // Display empty cart
-        function displayEmptyCart() {
-            document.getElementById('cartItemsContainer').innerHTML = '';
-            document.getElementById('emptyCartMessage').classList.remove('hidden');
-            document.getElementById('pricingBreakdown').classList.add('hidden');
-            document.getElementById('proceedToPaymentBtn').disabled = true;
-        }
+        const loadCart = () => site.get('/cart').then(showCart).catch((error) => site.error(error.message));
+        const changeCart = (request) => request
+            .then(() => window.dispatchEvent(new CustomEvent('cartUpdated')))
+            .catch((error) => site.error(error.message))
+            .finally(loadCart);
 
-        // Generate quantity options
-        function generateQuantityOptions(currentQty) {
-            let options = '';
-            for (let i = 1; i <= 10; i++) {
-                options += `<option value="${i}" ${i === currentQty ? 'selected' : ''}>${i}</option>`;
+        byId('cartItemsContainer').addEventListener('change', (e) => {
+            if (e.target.dataset.quantity) {
+                changeCart(site.send(`/cart/${e.target.dataset.quantity}`, { quantity: Math.max(1, parseInt(e.target.value) || 1) }, 'PATCH'));
             }
-            return options;
+        });
+        byId('cartItemsContainer').addEventListener('click', (e) => {
+            if (e.target.dataset.remove) changeCart(site.send(`/cart/${e.target.dataset.remove}`, null, 'DELETE'));
+        });
+
+        function setLoading(loading) {
+            byId('proceedToPaymentBtn').disabled = loading;
+            byId('proceedBtnText').classList.toggle('hidden', loading);
+            byId('proceedBtnLoader').classList.toggle('hidden', !loading);
         }
 
-        // Update item quantity
-        function updateItemQuantity(cartItemId, newQuantity) {
-            fetch(`/cart/${cartItemId}`, {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({ quantity: parseInt(newQuantity) })
-            })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        loadCartItems(); // Reload to refresh display
-                        // Trigger navbar update
-                        window.dispatchEvent(new CustomEvent('cartUpdated'));
-                    } else {
-                        alert(data.message || 'Failed to update cart');
-                        loadCartItems();
-                    }
-                })
-                .catch(error => {
-                    console.error('Error updating cart:', error);
-                    loadCartItems();
-                });
-        }
-
-        // Remove cart item
-        function removeCartItem(cartItemId) {
-            if (confirm('Are you sure you want to remove this item?')) {
-                fetch(`/cart/${cartItemId}`, {
-                    method: 'DELETE',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                    }
-                })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            loadCartItems(); // Reload to refresh display
-                            // Trigger navbar update
-                            window.dispatchEvent(new CustomEvent('cartUpdated'));
-                        } else {
-                            alert(data.message || 'Failed to remove item');
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error removing item:', error);
-                    });
-            }
-        }
-
-        // Update pricing breakdown
-        function updatePricing() {
-            const subtotal = cartTotal;
-            const shipping = subtotal > 0 ? 25.00 : 0;
-            const tax = subtotal * 0.10;
-            const total = subtotal + shipping + tax;
-
-            document.getElementById('subtotalAmount').textContent = `$${subtotal.toFixed(2)}`;
-            document.getElementById('shippingAmount').textContent = `$${shipping.toFixed(2)}`;
-            document.getElementById('taxAmount').textContent = `$${tax.toFixed(2)}`;
-            document.getElementById('totalAmount').textContent = `$${total.toFixed(2)}`;
-
-            // Enable/disable checkout button
-            document.getElementById('proceedToPaymentBtn').disabled = subtotal <= 0;
-        }
-
-        // Setup event handlers
-        function setupEventHandlers() {
-            document.getElementById('checkoutForm').addEventListener('submit', handleCheckoutSubmit);
-        }
-
-        // Handle checkout form submission
-        function handleCheckoutSubmit(e) {
+        byId('checkoutForm').addEventListener('submit', (e) => {
             e.preventDefault();
-
-            if (cartItems.length === 0) {
-                alert('Your cart is empty');
-                return;
-            }
-
-            // Gather form data
-            const formData = new FormData(e.target);
-            const billingData = {
-                name: formData.get('fullName'),
-                email: formData.get('email'),
-                phone: formData.get('phone'),
-                address: formData.get('address'),
-                city: formData.get('city'),
-                state: formData.get('state'),
-                zip_code: formData.get('zipCode'),
-                country: formData.get('country'),
-                payment_method: formData.get('paymentMethod'),
-                notes: formData.get('orderNotes')
-            };
-
-            // Validate required fields
-            const requiredFields = ['name', 'email', 'phone', 'address', 'city', 'state', 'zip_code', 'country'];
-            for (let field of requiredFields) {
-                if (!billingData[field]) {
-                    alert(`Please fill in the ${field.replace('_', ' ')} field`);
-                    return;
-                }
-            }
-
-            // Start checkout process
-            processCheckout(billingData);
-        }
-
-        // Process checkout
-        function processCheckout(billingData) {
-            const btn = document.getElementById('proceedToPaymentBtn');
-            const btnText = document.getElementById('proceedBtnText');
-            const btnLoader = document.getElementById('proceedBtnLoader');
-
-            // Show loading state
-            btn.disabled = true;
-            btnText.classList.add('hidden');
-            btnLoader.classList.remove('hidden');
-
-            // Calculate totals
-            const subtotal = cartTotal;
-            const shipping = 25.00;
-            const tax = subtotal * 0.10;
-            const total = subtotal + shipping + tax;
-
-            // Prepare order data
-            orderData = {
-                ...billingData,
-                cart_items: cartItems,
-                subtotal: subtotal,
-                shipping_cost: shipping,
-                tax_amount: tax,
-                total_amount: total,
-                currency: 'USD'
-            };
-
-            console.log('Processing checkout with data:', orderData);
-
-            // Create order and initiate payment
-            fetch('/checkout/process', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify(orderData)
+            const form = new FormData(e.target);
+            setLoading(true);
+            site.send('/checkout/process', {
+                name: form.get('fullName'), email: form.get('email'), phone: form.get('phone'),
+                address: form.get('address'), city: form.get('city'), state: form.get('state'),
+                zip_code: form.get('zipCode'), country: form.get('country'), notes: form.get('orderNotes'),
             })
-                .then(response => response.json())
-                .then(data => {
-                    console.log('Checkout response:', data);
-
-                    if (data.success && data.snap_token) {
-                        // Use Midtrans Snap
-                        window.snap.pay(data.snap_token, {
-                            onSuccess: function (result) {
-                                console.log('Payment success:', result);
-                                handlePaymentSuccess(result, data.order_id);
-                            },
-                            onPending: function (result) {
-                                console.log('Payment pending:', result);
-                                handlePaymentPending(result, data.order_id);
-                            },
-                            onError: function (result) {
-                                console.log('Payment error:', result);
-                                handlePaymentError(result);
-                            },
-                            onClose: function () {
-                                console.log('Payment popup closed');
-                                resetCheckoutButton();
-                            }
-                        });
-                    } else {
-                        throw new Error(data.message || 'Failed to create payment');
-                    }
-                })
-                .catch(error => {
-                    console.error('Checkout error:', error);
-                    alert('Checkout failed: ' + error.message);
-                    resetCheckoutButton();
-                });
-        }        // Handle payment success
-        function handlePaymentSuccess(result, orderId) {
-            Swal.fire({
-                icon: 'success',
-                title: 'Payment Successful!',
-                text: `Your order ${orderId} has been processed successfully.`,
-                confirmButtonText: 'View Order Details'
-            }).then(() => {
-                // Clear cart and redirect to transactions page
-                clearCartAndRedirect(orderId);
-            });
-        }        // Handle payment pending
-        function handlePaymentPending(result, orderId) {
-            Swal.fire({
-                icon: 'info',
-                title: 'Payment Pending',
-                text: `Your order ${orderId} is being processed. You will receive a confirmation email shortly.`,
-                confirmButtonText: 'View Order Status'
-            }).then(() => {
-                clearCartAndRedirect(orderId);
-            });
-        }
-
-        // Handle payment error
-        function handlePaymentError(result) {
-            Swal.fire({
-                icon: 'error',
-                title: 'Payment Failed',
-                text: 'There was an error processing your payment. Please try again.',
-                confirmButtonText: 'OK'
-            });
-            resetCheckoutButton();
-        }        // Clear cart and redirect
-        function clearCartAndRedirect(orderId = null) {
-            console.log('Redirecting with order ID:', orderId);
-
-            fetch('/cart', {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                }
-            })
-                .then(() => {
-                    console.log('Cart cleared successfully');
-                    if (orderId) {
-                        // Redirect to specific order detail page
-                        const redirectUrl = `/transactions/${orderId}`;
-                        console.log('Redirecting to:', redirectUrl);
-                        window.location.href = redirectUrl;
-                    } else {
-                        // Redirect to transactions list page
-                        const redirectUrl = '{{ route("transactions.index") }}';
-                        console.log('Redirecting to transactions list:', redirectUrl);
-                        window.location.href = redirectUrl;
-                    }
-                })
-                .catch((error) => {
-                    console.error('Error clearing cart:', error);
-                    // Even if cart clearing fails, still redirect to show the order
-                    if (orderId) {
-                        const redirectUrl = `/transactions/${orderId}`;
-                        console.log('Fallback redirect to order:', redirectUrl);
-                        window.location.href = redirectUrl;
-                    } else {
-                        const redirectUrl = '{{ route("transactions.index") }}';
-                        console.log('Fallback redirect to transactions list:', redirectUrl);
-                        window.location.href = redirectUrl;
-                    }
-                });
-        }
-
-        // Reset checkout button
-        function resetCheckoutButton() {
-            const btn = document.getElementById('proceedToPaymentBtn');
-            const btnText = document.getElementById('proceedBtnText');
-            const btnLoader = document.getElementById('proceedBtnLoader');
-
-            btn.disabled = false;
-            btnText.classList.remove('hidden');
-            btnLoader.classList.add('hidden');
-        }
-
-        // Debug function
-        function debugCart() {
-            console.log('Cart Items:', cartItems);
-            console.log('Cart Total:', cartTotal);
-            console.log('Order Data:', orderData);
-        }
-
-        // SweetAlert2 Logout Desktop
-        document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
+                .then((data) => { location.href = data.pay_url; })
+                .catch((error) => { site.error(error.message); setLoading(false); loadCart(); });
         });
 
-        // SweetAlert2 Logout Mobile
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
+        document.addEventListener('DOMContentLoaded', loadCart);
     </script>
 </body>
 

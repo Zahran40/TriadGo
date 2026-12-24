@@ -2,24 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Contactus;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Http\Request;
+use App\Services\SeaVoyages;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\DB;
 
 class PageController extends Controller
 {
     public function home()
     {
         try {
-            // Get the 6 latest testimonials
+            // Get the 6 latest messages an admin has published
             // (debug queries + per-request debug logging removed: they ran on every homepage visit)
-            $testimonials = Contactus::orderBy('created_at', 'desc')->take(6)->get();
+            $testimonials = Contactus::where('is_published', true)->orderBy('created_at', 'desc')->take(6)->get();
 
             return view('homepage', [
-                'testimonials' => $testimonials
+                'testimonials' => $testimonials,
+                'voyages' => SeaVoyages::examples(),
             ]);
 
         } catch (\Exception $e) {
@@ -28,32 +26,9 @@ class PageController extends Controller
 
             // Return with empty collection
             return view('homepage', [
-                'testimonials' => collect([])
+                'testimonials' => collect([]),
+                'voyages' => SeaVoyages::examples(),
             ]);
         }
-    }
-
-    public function userprofile()
-    {
-        if (!Auth::check()) {
-            return view('404');
-        }
-        
-        return view('user-profile');
-    }
-
-    public function invoice()
-    {
-        return view('invoice');
-    }
-    
-    public function logout(Request $request)
-    {
-        Auth::logout();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('homepage')->with('success', 'You have been successfully logged out');
     }
 }

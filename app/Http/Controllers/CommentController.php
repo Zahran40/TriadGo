@@ -4,6 +4,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\CheckoutOrder;
 use App\Models\Comment;
 use App\Models\Product;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ class CommentController extends Controller
         }
 
         $request->validate([
-            'comment_text' => 'required|min:10|max:1000',
+            'comment_text' => 'required|string|min:10|max:1000',
             'rating' => 'required|integer|min:1|max:5'
         ]);
 
@@ -46,6 +47,14 @@ class CommentController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Only importers can comment on products.'
+            ], 403);
+        }
+
+        // Only buyers can review a product
+        if (!CheckoutOrder::hasPurchased(Auth::id(), $product->product_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You can review this product after you have bought it.'
             ], 403);
         }
 
@@ -83,7 +92,8 @@ class CommentController extends Controller
                 'rating' => $comment->rating,
                 'stars' => $comment->stars,
                 'created_at' => $comment->created_at->format('M d, Y \a\t H:i'),
-                'user_profile_picture' => $comment->user->profile_picture
+                'user_profile_picture' => $comment->user->profile_picture,
+                'user_avatar' => $comment->user->avatar_url
             ]
         ]);
     }
@@ -109,7 +119,8 @@ class CommentController extends Controller
                     'rating' => $comment->rating,
                     'stars' => $comment->stars,
                     'created_at' => $comment->created_at->format('M d, Y \a\t H:i'),
-                    'user_profile_picture' => $comment->user->profile_picture
+                    'user_profile_picture' => $comment->user->profile_picture,
+                'user_avatar' => $comment->user->avatar_url
                 ];
             })
         ]);

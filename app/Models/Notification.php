@@ -41,6 +41,7 @@ class Notification extends Model
     const TYPE_PRODUCT_ADDED = 'product_added';
     const TYPE_STOCK_UPDATE = 'stock_update';
     const TYPE_ORDER_STATUS = 'order_status';
+    const TYPE_PRODUCT_STATUS = 'product_status';
 
     // Relationships
     public function user()
@@ -52,6 +53,25 @@ class Notification extends Model
     public function markAsRead()
     {
         $this->update(['is_read' => true]);
+    }
+
+    /**
+     * Page this notification is about, for the person who received it
+     */
+    public function linkFor(User $user): ?string
+    {
+        $importer = $user->role === 'impor';
+
+        return match ($this->related_type) {
+            'order' => $importer
+                ? route('transactions.show', $this->related_id)
+                : route('eksportir.transactions.show', $this->related_id),
+            'product' => $importer
+                ? route('detailproductimportir', $this->related_id)
+                : route('product.detail', $this->related_id),
+            'product_request' => route($importer ? 'importir.request.form' : 'eksportir.request.list'),
+            default => null,
+        };
     }
 
     public static function createNotification($userId, $title, $message, $type, $relatedId = null, $relatedType = null)

@@ -9,11 +9,11 @@
     <title>Catalog | TriadGO</title>
     @vite('resources/css/app.css')
     <script src="https://cdn.tailwindcss.com"></script>
+    @include('layouts.theme')
 
-    <script type="module">
-        import 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4'
-
+    <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
@@ -25,12 +25,6 @@
         }
     </script>
 
-    <!-- Dark Mode Script - SAMA seperti importir -->
-    <script>
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
@@ -201,22 +195,6 @@
             border: 1px solid #4a5568 !important;
         }
 
-        /* SweetAlert2 Dark Mode Fix */
-        .swal2-popup .swal2-title {
-            color: #1f2937 !important;
-        }
-
-        .swal2-popup .swal2-html-container {
-            color: #374151 !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-title {
-            color: #ffffff !important;
-        }
-
-        .swal2-popup.swal2-dark .swal2-html-container {
-            color: #d1d5db !important;
-        }
     </style>
 </head>
 
@@ -346,7 +324,7 @@
                 <h3 class="text-2xl font-bold catalog-heading">Product Catalog</h3>
                 @if(isset($products))
                     <p class="catalog-label text-sm">
-                        {{ $products->count() }} product{{ $products->count() != 1 ? 's' : '' }} found
+                        {{ $products->total() }} product{{ $products->total() != 1 ? 's' : '' }} found
                         @if(request('search') || request('country'))
                             @if(request('search') && request('country'))
                                 for "{{ request('search') }}" in {{ request('country') }}
@@ -374,7 +352,7 @@
                                         <img loading="lazy" decoding="async" src="{{ asset($product->product_image) }}" alt="{{ $product->product_name }}"
                                             class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                     @else
-                                        <img loading="lazy" decoding="async" src="https://png.pngtree.com/png-vector/20231023/ourmid/pngtree-mystery-box-with-question-mark-3d-illustration-png-image_10313605.png"
+                                        <img loading="lazy" decoding="async" src="{{ asset('images/no-image.svg') }}"
                                             alt="No Image" class="w-full h-48 mx-auto object-cover rounded-md mb-3" />
                                     @endif
 
@@ -430,6 +408,7 @@
                             </div>
                         @endforeach
                     </div>
+                    <div class="mt-8">{{ $products->links() }}</div>
                 @else
                     <!-- No products found -->
                     <div class="mt-14 text-center">
@@ -467,7 +446,7 @@
     <!-- FIXED: Footer dengan class yang proper -->
     <footer class="catalog-footer text-blue-100 py-6 mt-auto">
         <div class="container mx-auto px-6 flex flex-col md:flex-row justify-between items-center">
-            <p>© 2025 TriadGO. All rights reserved.</p>
+            <p>© {{ date('Y') }} TriadGO. All rights reserved.</p>
             <div class="space-x-4 mt-4 md:mt-0">
                 <a href="#" aria-label="Facebook" class="hover:text-amber-400 transition">
                     <svg xmlns="http://www.w3.org/2000/svg" class="inline h-6 w-6" fill="currentColor"
@@ -500,7 +479,7 @@
         // Clear filter functions
         function clearSearch() {
             document.getElementById('search').value = '';
-            document.querySelector('form').submit();
+            document.getElementById('search').form.submit();
         }
 
         function clearSearchOnly() {
@@ -515,47 +494,6 @@
             window.location.href = url.toString();
         }
 
-        // Dark Mode Script
-        const darkModeToggle = document.getElementById('darkModeToggle');
-        const darkModeThumb = document.getElementById('darkModeThumb');
-        const htmlElement = document.documentElement;
-
-        function updateDarkModeSwitch() {
-            if (htmlElement.classList.contains('dark')) {
-                if (darkModeToggle) darkModeToggle.checked = true;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(1.25rem)';
-                    darkModeThumb.style.backgroundColor = '#003355';
-                    darkModeThumb.style.borderColor = '#003355';
-                }
-            } else {
-                if (darkModeToggle) darkModeToggle.checked = false;
-                if (darkModeThumb) {
-                    darkModeThumb.style.transform = 'translateX(0)';
-                    darkModeThumb.style.backgroundColor = '#fff';
-                    darkModeThumb.style.borderColor = '#ccc';
-                }
-            }
-        }
-
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            htmlElement.classList.add('dark');
-        }
-
-        updateDarkModeSwitch();
-
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', () => {
-                htmlElement.classList.toggle('dark');
-                if (htmlElement.classList.contains('dark')) {
-                    localStorage.setItem('darkMode', 'enabled');
-                } else {
-                    localStorage.setItem('darkMode', 'disabled');
-                }
-                updateDarkModeSwitch();
-            });
-        }
-
         // Scroll animations
         document.querySelectorAll('.slide-in').forEach(section => {
             function checkSlide() {
@@ -568,123 +506,6 @@
             checkSlide();
         });
 
-        // Sidebar mobile
-        const sidebar = document.getElementById('mobileSidebar');
-        const openSidebarBtn = document.querySelector('button.md\\:hidden[aria-label="Open Menu"]');
-        const closeSidebarBtn = document.getElementById('closeSidebar');
-
-        if (openSidebarBtn && closeSidebarBtn) {
-            openSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.remove('hidden');
-            });
-
-            closeSidebarBtn.addEventListener('click', function () {
-                sidebar.classList.add('hidden');
-            });
-
-            sidebar.addEventListener('click', function (e) {
-                if (e.target === sidebar) {
-                    sidebar.classList.add('hidden');
-                }
-            });
-        }
-
-        // SweetAlert2 Logout Desktop
-        document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                customClass: {
-                    popup: 'bg-white dark:bg-red-600',
-                    title: 'text-black dark:text-white',
-                    content: 'text-black dark:text-white',
-                    confirmButton: 'text-white',
-                    cancelButton: 'text-white'
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        // SweetAlert2 Logout Mobile
-        // SweetAlert2 Logout Mobile
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function (e) {
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                customClass: {
-                    popup: 'bg-white dark:bg-red-600',
-                    title: 'text-black dark:text-white',
-                    content: 'text-black dark:text-white',
-                    confirmButton: 'text-white',
-                    cancelButton: 'text-white'
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        // SweetAlert2 Logout Desktop
-        document.getElementById('logoutBtn')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
-
-        // SweetAlert2 Logout Mobile
-        document.getElementById('logoutBtnMobile')?.addEventListener('click', function (e) {
-            const isDark = document.documentElement.classList.contains('dark');
-
-            Swal.fire({
-                title: 'Logout?',
-                text: "Are you sure you want to logout?",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#eea133',
-                confirmButtonText: 'Logout',
-                background: isDark ? '#374151' : '#ffffff',
-                didOpen: () => {
-                    const popup = Swal.getPopup();
-                    if (isDark) popup.classList.add('swal2-dark');
-                }
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    document.getElementById('logoutForm').submit();
-                }
-            });
-        });
     </script>
 </body>
 

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\SeaRoute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -41,6 +43,9 @@ class CheckoutOrder extends Model
 {
     use HasFactory;
 
+    // How long the customer has to finish a payment (also sent to Midtrans)
+    public const PAYMENT_WINDOW_MINUTES = 60;
+
     protected $fillable = [
         'user_id',
         'order_id',
@@ -70,10 +75,14 @@ class CheckoutOrder extends Model
         'coupon_code',
         'discount_amount',
         'notes',
-        'payment_completed_at'
+        'payment_completed_at',
+        'sea_route',
+        'port_log',
     ];
 
     protected $casts = [
+        'sea_route' => 'array',
+        'port_log' => 'array',
         'cart_items' => 'array',
         'payment_details' => 'array',
         'total_amount' => 'decimal:2',
@@ -115,41 +124,108 @@ class CheckoutOrder extends Model
         return $this->status === 'paid';
     }
 
-    // Mark order as paid
+    /**
+     * Mark order as paid. Safe to call more than once: webhook, status sync and the success page
+     * can all arrive at the same time, but the stock is only reduced once.
+     */
     public function markAsPaid($transactionId = null, $paymentDetails = [])
     {
-        // Check if already paid to prevent double processing
-        if ($this->status === 'paid') {
-            Log::info('Order already marked as paid, skipping duplicate processing', [
-                'order_id' => $this->order_id
+        $processed = DB::transaction(function () use ($transactionId, $paymentDetails) {
+            $locked = static::whereKey($this->getKey())->lockForUpdate()->first();
+
+            // "refunded" is final: a repeated old notification must not make it paid again
+            if (!$locked || in_array($locked->status, ['paid', 'refunded'])) {
+                return false;
+            }
+
+            $this->setRawAttributes($locked->getAttributes(), true);
+            $this->update([
+                'status' => 'paid',
+                'payment_status' => 'paid',
+                'shipping_status' => $this->shipping_status === 'pending' ? 'processing' : $this->shipping_status,
+                'payment_gateway_transaction_id' => $transactionId,
+                'payment_details' => array_merge($this->payment_details ?? [], $paymentDetails),
+                'payment_completed_at' => now(),
             ]);
+            $this->reduceProductStock();
+
+            return true;
+        });
+
+        if (!$processed) {
+            $this->refresh();
             return;
         }
 
-        $this->update([
-            'status' => 'paid',
-            'payment_status' => 'paid', // 🔧 PERBAIKAN: Sinkronkan payment_status
-            'payment_gateway_transaction_id' => $transactionId,
-            'payment_details' => array_merge($this->payment_details ?? [], $paymentDetails),
-            'payment_completed_at' => now()
-        ]);
-        
-        // Send email notification
-        $this->sendPaymentSuccessEmail();
-        
-        // Reduce product stock after successful payment
-        $this->reduceProductStock();
-
-        // Clear user cart after successful payment
         $this->clearUserCart();
-        
-        Log::info('Order marked as paid with email notification', [
-            'order_id' => $this->order_id,
-            'customer_email' => $this->email,
-            'amount' => $this->getFormattedTotalAttribute()
-        ]);
+        $this->sendStockUpdateNotifications();
+        $this->sendPaymentSuccessEmail();
+
+        Log::info('Order marked as paid', ['order_id' => $this->order_id]);
     }
-    
+
+    /**
+     * Apply a transaction status reported by Midtrans (webhook or status API).
+     * A paid order is never moved back by a late "pending"/"expire" message.
+     */
+    public function applyMidtransStatus(array $data): void
+    {
+        $status = $data['transaction_status'] ?? null;
+        $isPaid = $status === 'settlement'
+            || ($status === 'capture' && ($data['fraud_status'] ?? 'accept') === 'accept');
+
+        if ($isPaid) {
+            $this->markAsPaid($data['transaction_id'] ?? null, array_filter([
+                'midtrans_transaction_id' => $data['transaction_id'] ?? null,
+                'payment_type' => $data['payment_type'] ?? null,
+                'transaction_time' => $data['transaction_time'] ?? null,
+                'verified_at' => now()->toIso8601String(),
+            ]));
+            return;
+        }
+
+        if (in_array($status, ['refund', 'chargeback'])) {
+            $this->updateStatus('refunded', "Midtrans: {$status}");
+            return;
+        }
+
+        // A payment attempt from our own payment page ("...-P2") that did not work out: the order stays open and the
+        // customer can choose another method. Messages about an earlier attempt are ignored.
+        if (preg_match('/-P\d+$/', $data['order_id'] ?? '') && in_array($status, ['deny', 'failure', 'cancel', 'expire'])) {
+            if ($this->status === 'pending' && $data['order_id'] === $this->payment_gateway_order_id) {
+                $this->update([
+                    'status' => $this->paymentExpiresAt()->isPast() ? 'expired' : 'pending',
+                    'payment_details' => array_merge($this->payment_details ?? [], ['charge' => null]),
+                ]);
+            }
+            return;
+        }
+
+        $newStatus = [
+            'deny' => 'failed',
+            'failure' => 'failed',
+            'expire' => 'expired',
+            'cancel' => 'cancelled',
+        ][$status] ?? null;
+
+        if ($newStatus && $this->status === 'pending') {
+            $this->update(['status' => $newStatus]);
+        }
+    }
+
+    public function paymentExpiresAt(): \Carbon\CarbonInterface
+    {
+        return $this->created_at->copy()->addMinutes(self::PAYMENT_WINDOW_MINUTES);
+    }
+
+    /** Link to the payment page. Signed, so it also works in the app, where the browser is not logged in. */
+    public function paymentUrl(): ?string
+    {
+        return $this->status === 'pending'
+            ? \Illuminate\Support\Facades\URL::temporarySignedRoute('payment.show', now()->addHours(2), ['orderId' => $this->order_id])
+            : null;
+    }
+
     /**
      * Sync payment status with Midtrans API if order is pending
      */
@@ -160,101 +236,149 @@ class CheckoutOrder extends Model
         }
 
         try {
-            $midtransService = app(\App\Services\MidtransHttpService::class);
-            $status = $midtransService->getTransactionStatus($this->order_id);
-            
-            if ($status) {
-                $transactionStatus = null;
-                $transactionId = null;
-                $paymentType = null;
-                $transactionTime = null;
-                
-                if (is_array($status)) {
-                    $transactionStatus = $status['transaction_status'] ?? null;
-                    $transactionId = $status['transaction_id'] ?? null;
-                    $paymentType = $status['payment_type'] ?? null;
-                    $transactionTime = $status['transaction_time'] ?? null;
-                } elseif (is_object($status)) {
-                    $transactionStatus = $status->transaction_status ?? null;
-                    $transactionId = $status->transaction_id ?? null;
-                    $paymentType = $status->payment_type ?? null;
-                    $transactionTime = $status->transaction_time ?? null;
-                }
-                
-                Log::info('Syncing order status with Midtrans API', [
-                    'order_id' => $this->order_id,
-                    'transaction_status' => $transactionStatus,
-                    'transaction_id' => $transactionId
-                ]);
+            $data = app(\App\Services\MidtransHttpService::class)->getTransactionStatus($this->payment_gateway_order_id ?: $this->order_id);
 
-                if (in_array($transactionStatus, ['capture', 'settlement'])) {
-                    $this->markAsPaid($transactionId, [
-                        'midtrans_transaction_id' => $transactionId,
-                        'payment_type' => $paymentType,
-                        'transaction_time' => $transactionTime,
-                        'verified_at' => now(),
-                        'synced_via' => 'transactions_view'
-                    ]);
-                } elseif (in_array($transactionStatus, ['deny', 'expire', 'cancel', 'failure'])) {
-                    $this->update([
-                        'status' => 'failed',
-                        'payment_status' => 'failed'
-                    ]);
-                }
+            if (!is_array($data)) {
+                return; // Midtrans unreachable: keep the current status
+            }
+
+            $this->applyMidtransStatus($data);
+
+            // No payment is running at Midtrans and the payment window has passed
+            if ($this->status === 'pending'
+                && ($data['transaction_status'] ?? null) !== 'pending'
+                && (isset($data['transaction_status']) || ($data['status_code'] ?? null) === '404')
+                && $this->paymentExpiresAt()->isPast()) {
+                $this->update(['status' => 'expired']);
             }
         } catch (\Exception $e) {
             Log::warning('Failed to sync payment with Midtrans: ' . $e->getMessage());
         }
     }
-    
+
     /**
-     * Send payment success email notification
+     * Ask Midtrans about orders whose payment window has passed, so they don't stay "pending" forever.
+     * Limited per call to keep the page fast.
      */
-    private function sendPaymentSuccessEmail()
+    public static function refreshStalePayments(?int $userId = null, int $limit = 3): void
     {
-        try {
-            // Skip if email is dummy/test
-            if (str_contains($this->email, 'example.com') || str_contains($this->email, 'test.com')) {
-                Log::info('Skipping email for test/dummy address', ['email' => $this->email]);
-                return;
-            }
-            
-            $subject = "Payment Confirmation - TriadGO Order #{$this->order_id}";
-            $message = "
-Dear {$this->name},
+        static::where('status', 'pending')
+            ->when($userId, fn ($q) => $q->where('user_id', $userId))
+            ->where('created_at', '<', now()->subMinutes(self::PAYMENT_WINDOW_MINUTES))
+            ->latest('id')->limit($limit)->get()
+            ->each->syncPaymentWithMidtrans();
+    }
 
-Your payment has been successfully processed!
+    public static function statusCountsFor(int $userId): array
+    {
+        $counts = static::where('user_id', $userId)
+            ->selectRaw('status, COUNT(*) as count')
+            ->groupBy('status')->pluck('count', 'status')->all();
 
-Order Details:
-- Order ID: {$this->order_id}
-- Amount: {$this->getFormattedTotalAttribute()}
-- Payment Method: Midtrans
-- Paid At: {$this->payment_completed_at->format('d M Y H:i:s')}
+        return ['all' => array_sum($counts)] + $counts
+            + array_fill_keys(['pending', 'paid', 'failed', 'cancelled', 'expired', 'refunded'], 0);
+    }
 
-Thank you for your business!
+    /**
+     * True when the user has paid for this product (needed to write a review)
+     */
+    public static function hasPurchased(int $userId, int $productId): bool
+    {
+        return static::where('user_id', $userId)->where('status', 'paid')->get(['id', 'cart_items'])
+            ->contains(fn ($order) => collect($order->cart_items)->contains('product_id', $productId));
+    }
 
-Best regards,
-TriadGO Team
-            ";
-            
-            // Send email using Laravel Mail
-            Mail::raw($message, function ($mail) use ($subject) {
-                $mail->to($this->email, $this->name)
-                     ->subject($subject);
-            });
-            
-            Log::info('Payment success email sent', [
-                'order_id' => $this->order_id,
-                'email' => $this->email
-            ]);
-            
-        } catch (\Exception $e) {
-            Log::error('Failed to send payment success email', [
-                'order_id' => $this->order_id,
-                'email' => $this->email,
-                'error' => $e->getMessage()
-            ]);
+    /**
+     * True when the product appears in any order, so its record must be kept
+     */
+    public static function containsProduct(array $productIds): bool
+    {
+        return static::query()->get(['id', 'cart_items'])
+            ->contains(fn ($order) => collect($order->cart_items)->pluck('product_id')->intersect($productIds)->isNotEmpty());
+    }
+
+    /**
+     * True when the user may open this order: the buyer, an admin, or an exporter who sold an item in it
+     */
+    public function isVisibleTo(User $user): bool
+    {
+        if ($user->role === 'admin' || $this->user_id === $user->user_id) {
+            return true;
         }
+
+        return $user->role === 'ekspor' && $this->itemsSoldBy($user) !== [];
+    }
+
+    /**
+     * Order lines ready to display: older orders used other key names and never stored an image
+     */
+    public function displayItems(?array $items = null): array
+    {
+        $items ??= $this->cart_items ?? [];
+        $products = Product::whereIn('product_id', collect($items)->pluck('product_id')->filter())
+            ->get(['product_id', 'product_image', 'user_id'])->keyBy('product_id');
+
+        return array_map(function ($item) use ($products) {
+            $image = $item['product_image'] ?? $item['image'] ?? null;
+            $product = $products->get($item['product_id'] ?? null) ?? new Product(['product_image' => $image]);
+            $quantity = (int) ($item['quantity'] ?? 1);
+            $price = (float) ($item['price'] ?? 0);
+
+            return [
+                'product_id' => $item['product_id'] ?? null,
+                'name' => $item['product_name'] ?? $item['name'] ?? 'Product',
+                'sku' => $item['product_sku'] ?? $item['sku'] ?? null,
+                'origin' => $item['country_of_origin'] ?? $item['origin'] ?? null,
+                'weight' => $item['weight'] ?? null,
+                'quantity' => $quantity,
+                'price' => $price,
+                'total' => round($price * $quantity, 2),
+                'image_url' => $product->image_url,
+            ];
+        }, array_values($items));
+    }
+
+    /**
+     * Format an amount in the currency of this order
+     */
+    public function money($amount): string
+    {
+        $symbol = ['USD' => '$', 'IDR' => 'Rp '][$this->currency] ?? $this->currency . ' ';
+
+        return $symbol . number_format((float) $amount, $this->currency === 'IDR' ? 0 : 2);
+    }
+
+    /**
+     * The order lines that belong to this exporter
+     */
+    public function itemsSoldBy(User $exporter): array
+    {
+        $ids = collect($this->cart_items ?? [])->pluck('product_id')->filter();
+        $owned = Product::whereIn('product_id', $ids)
+            ->where('user_id', $exporter->user_id)
+            ->pluck('product_id')->all();
+
+        return array_values(array_filter(
+            $this->cart_items ?? [],
+            fn ($item) => in_array($item['product_id'] ?? null, $owned)
+        ));
+    }
+
+    /**
+     * Tell the buyer that the payment was successful, with an optional copy to the shop (MAIL_ORDER_COPY).
+     * Sent after the response, so a slow mail server never delays the payment page or the answer to Midtrans.
+     */
+    private function sendPaymentSuccessEmail(): void
+    {
+        defer(function () {
+            try {
+                Mail::to($this->email, $this->name)
+                    ->bcc(array_filter([config('mail.order_copy')]))
+                    ->send(new \App\Mail\PaymentReceived($this));
+            } catch (\Throwable $e) {
+                Log::error('Payment email could not be sent: ' . $e->getMessage(), ['order_id' => $this->order_id]);
+            }
+        })->always();
     }
 
     /**
@@ -264,7 +388,10 @@ TriadGO Team
     {
         try {
             if ($this->user_id) {
-                \App\Models\Cart::where('user_id', $this->user_id)->delete();
+                // Only remove what was bought: the customer may have started a new cart meanwhile
+                \App\Models\Cart::where('user_id', $this->user_id)
+                    ->whereIn('product_id', collect($this->cart_items ?? [])->pluck('product_id')->filter())
+                    ->delete();
                 Log::info('User cart cleared after successful payment', [
                     'order_id' => $this->order_id,
                     'user_id' => $this->user_id
@@ -280,114 +407,54 @@ TriadGO Team
     }
 
     /**
-     * Reduce product stock based on cart items in the order
+     * Reduce product stock based on cart items in the order.
+     * Records what was really taken, so a later refund restores exactly that amount.
      */
     public function reduceProductStock()
     {
-        try {
-            // Check if stock has already been reduced (prevent double reduction)
-            if (isset($this->payment_details['stock_reduced']) && $this->payment_details['stock_reduced'] === true) {
-                Log::info('Stock already reduced for this order, skipping', ['order_id' => $this->order_id]);
-                return;
-            }
+        if (!empty($this->payment_details['stock_reduced'])) {
+            return;
+        }
 
-            // Get cart items from the order
-            $cartItems = $this->cart_items;
-            
-            if (!$cartItems || !is_array($cartItems)) {
-                Log::warning('No cart items found in order', ['order_id' => $this->order_id]);
-                return;
-            }
+        DB::transaction(function () {
+            $reductions = [];
+            $shortages = [];
 
-            $stockReductions = [];
-            $success = true;
+            foreach (collect($this->cart_items ?? [])->sortBy('product_id') as $item) {
+                $quantity = (int) ($item['quantity'] ?? 0);
+                $product = Product::whereKey($item['product_id'] ?? null)->lockForUpdate()->first();
 
-            foreach ($cartItems as $item) {
-                $productId = $item['product_id'] ?? null;
-                $quantity = $item['quantity'] ?? 0;
-
-                if (!$productId || !$quantity) {
-                    Log::warning('Invalid cart item data', [
-                        'order_id' => $this->order_id,
-                        'item' => $item
-                    ]);
+                if (!$product || $quantity < 1) {
                     continue;
                 }
 
-                // Find the product and reduce stock
-                $product = \App\Models\Product::where('product_id', $productId)->first();
-                
-                if (!$product) {
-                    Log::warning('Product not found for stock reduction', [
-                        'order_id' => $this->order_id,
-                        'product_id' => $productId
-                    ]);
-                    $success = false;
-                    continue;
-                }
+                $taken = min($quantity, max(0, $product->stock_quantity));
+                $product->update(['stock_quantity' => $product->stock_quantity - $taken]);
 
-                // Check if stock is sufficient (safety check)
-                if ($product->stock_quantity < $quantity) {
-                    Log::warning('Insufficient stock for reduction', [
-                        'order_id' => $this->order_id,
-                        'product_id' => $productId,
-                        'requested_quantity' => $quantity,
-                        'available_stock' => $product->stock_quantity
-                    ]);
-                    $success = false;
-                    continue;
-                }
-
-                // Reduce stock
-                $oldStock = $product->stock_quantity;
-                $product->stock_quantity -= $quantity;
-                $product->save();
-
-                $stockReductions[] = [
-                    'product_id' => $productId,
+                $reductions[] = [
+                    'product_id' => $product->product_id,
                     'product_name' => $product->product_name,
-                    'quantity_reduced' => $quantity,
-                    'old_stock' => $oldStock,
+                    'quantity_reduced' => $taken,
                     'new_stock' => $product->stock_quantity,
-                    'reduced_at' => now()
                 ];
 
-                Log::info('Product stock reduced successfully', [
-                    'order_id' => $this->order_id,
-                    'product_id' => $productId,
-                    'product_name' => $product->product_name,
-                    'quantity_sold' => $quantity,
-                    'old_stock' => $oldStock,
-                    'new_stock' => $product->stock_quantity
-                ]);
+                if ($taken < $quantity) {
+                    $shortages[] = ['product_id' => $product->product_id, 'missing' => $quantity - $taken];
+                    Log::warning('Order paid but stock is insufficient', [
+                        'order_id' => $this->order_id,
+                        'product_id' => $product->product_id,
+                        'missing' => $quantity - $taken,
+                    ]);
+                }
             }
 
-            // Mark stock as reduced in payment details
-            $updatedPaymentDetails = array_merge($this->payment_details ?? [], [
+            $this->update(['payment_details' => array_merge($this->payment_details ?? [], [
                 'stock_reduced' => true,
-                'stock_reduced_at' => now(),
-                'stock_reductions' => $stockReductions
-            ]);
-
-            $this->update(['payment_details' => $updatedPaymentDetails]);
-
-            Log::info('Stock reduction completed for order', [
-                'order_id' => $this->order_id,
-                'total_items' => count($cartItems),
-                'successful_reductions' => count($stockReductions),
-                'fully_successful' => $success
-            ]);
-
-            // Send stock update notifications to eksportir
-            $this->sendStockUpdateNotifications();
-
-        } catch (\Exception $e) {
-            Log::error('Error reducing product stock', [
-                'order_id' => $this->order_id,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-        }
+                'stock_reduced_at' => now()->toIso8601String(),
+                'stock_reductions' => $reductions,
+                'stock_shortages' => $shortages,
+            ])]);
+        });
     }
 
     /**
@@ -424,22 +491,24 @@ TriadGO Team
                 $produktByEksportir[$eksportirUserId][] = [
                     'product_name' => $product->product_name,
                     'quantity_sold' => $item['quantity'],
-                    'new_stock' => $product->stock_quantity
+                    'new_stock' => $product->stock_quantity,
+                    'missing' => collect($this->payment_details['stock_shortages'] ?? [])
+                        ->firstWhere('product_id', $product->product_id)['missing'] ?? 0,
                 ];
             }
 
             // Send notification to each eksportir
             foreach ($produktByEksportir as $eksportirUserId => $products) {
                 $productNames = array_map(function($p) {
-                    return $p['product_name'] . ' (terjual: ' . $p['quantity_sold'] . ', sisa: ' . $p['new_stock'] . ')';
+                    return $p['product_name'] . ' (sold: ' . $p['quantity_sold'] . ', left: ' . $p['new_stock'] . ')'
+                        . ($p['missing'] > 0 ? ' - STOCK SHORT BY ' . $p['missing'] : '');
                 }, $products);
                 
-                $message = 'Produk Anda telah dibeli oleh importir ' . $this->name . '. ' . 
-                          'Produk: ' . implode(', ', $productNames);
+                $message = $this->name . ' bought your product: ' . implode(', ', $productNames);
 
                 \App\Models\Notification::createNotification(
                     $eksportirUserId,
-                    'Produk Terjual',
+                    'Product Sold',
                     $message,
                     \App\Models\Notification::TYPE_STOCK_UPDATE,
                     $this->order_id,
@@ -461,75 +530,24 @@ TriadGO Team
     }
 
     /**
-     * Restore product stock if order is cancelled or refunded
+     * Give back the stock that was taken for this order (cancelled or refunded after payment)
      */
     public function restoreProductStock()
     {
-        try {
-            // Only restore stock if order was previously paid
-            if ($this->status !== 'paid') {
-                Log::info('Order was not paid, no stock to restore', ['order_id' => $this->order_id]);
-                return;
-            }
-
-            // Get cart items from the order
-            $cartItems = $this->cart_items;
-            
-            if (!$cartItems || !is_array($cartItems)) {
-                Log::warning('No cart items found for stock restoration', ['order_id' => $this->order_id]);
-                return;
-            }
-
-            foreach ($cartItems as $item) {
-                $productId = $item['product_id'] ?? null;
-                $quantity = $item['quantity'] ?? 0;
-
-                if (!$productId || !$quantity) {
-                    Log::warning('Invalid cart item data for stock restoration', [
-                        'order_id' => $this->order_id,
-                        'item' => $item
-                    ]);
-                    continue;
-                }
-
-                // Find the product and restore stock
-                $product = \App\Models\Product::where('product_id', $productId)->first();
-                
-                if (!$product) {
-                    Log::warning('Product not found for stock restoration', [
-                        'order_id' => $this->order_id,
-                        'product_id' => $productId
-                    ]);
-                    continue;
-                }
-
-                // Restore stock
-                $oldStock = $product->stock_quantity;
-                $product->stock_quantity += $quantity;
-                $product->save();
-
-                Log::info('Product stock restored successfully', [
-                    'order_id' => $this->order_id,
-                    'product_id' => $productId,
-                    'product_name' => $product->product_name,
-                    'quantity_restored' => $quantity,
-                    'old_stock' => $oldStock,
-                    'new_stock' => $product->stock_quantity
-                ]);
-            }
-
-            Log::info('Stock restoration completed for order', [
-                'order_id' => $this->order_id,
-                'total_items' => count($cartItems)
-            ]);
-
-        } catch (\Exception $e) {
-            Log::error('Error restoring product stock', [
-                'order_id' => $this->order_id,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
+        if (empty($this->payment_details['stock_reduced'])) {
+            return;
         }
+
+        DB::transaction(function () {
+            foreach ($this->payment_details['stock_reductions'] ?? [] as $reduction) {
+                Product::whereKey($reduction['product_id'])->increment('stock_quantity', $reduction['quantity_reduced']);
+            }
+
+            $this->update(['payment_details' => array_merge($this->payment_details, [
+                'stock_reduced' => false,
+                'stock_restored_at' => now()->toIso8601String(),
+            ])]);
+        });
     }
 
     /**
@@ -599,6 +617,19 @@ TriadGO Team
         return $symbol . number_format($this->total_amount, 2);
     }
 
+    // Human readable shipping status
+    public function getShippingLabelAttribute(): string
+    {
+        return [
+            'pending' => 'Waiting for payment',
+            'processing' => 'Processing',
+            'shipped' => 'Shipped',
+            'in_transit' => 'In Transit',
+            'delivered' => 'Delivered',
+            'returned' => 'Returned',
+        ][$this->shipping_status] ?? ucfirst((string) $this->shipping_status);
+    }
+
     // Get customer full name
     public function getFullNameAttribute()
     {
@@ -666,8 +697,9 @@ TriadGO Team
             case 'failed':
             case 'cancelled':
             case 'expired':
-                $this->payment_completed_at = null;
-                if ($updateShippingStatus) {
+            case 'refunded':
+                $this->payment_completed_at = $newStatus === 'refunded' ? $this->payment_completed_at : null;
+                if ($updateShippingStatus && $newStatus !== 'refunded') {
                     $this->shipping_status = 'pending';
                 }
                 break;
@@ -693,6 +725,8 @@ TriadGO Team
             // Reduce stock when changing to paid
             $this->reduceProductStock();
             $this->clearUserCart();
+            $this->sendStockUpdateNotifications();
+            $this->sendPaymentSuccessEmail();
         } elseif ($oldStatus === 'paid' && $newStatus !== 'paid') {
             // Restore stock when changing from paid to other status
             $this->restoreProductStock();
@@ -711,6 +745,90 @@ TriadGO Team
     }
 
     /**
+     * Sea route of this order, from the country of the first product to the country of the buyer.
+     * Null when no ship is needed or a country is unknown.
+     */
+    public function seaRoute(): ?array
+    {
+        if ($this->sea_route) {
+            return $this->sea_route;
+        }
+
+        $item = $this->cart_items[0] ?? [];
+        $origin = $item['country_of_origin'] ?? $item['origin'] ?? null;
+
+        if (!SeaRoute::isoCode($origin)) {
+            $origin = Product::with('user')->find($item['product_id'] ?? null)?->user?->country;
+        }
+
+        return app(SeaRoute::class)->between($origin, $this->country);
+    }
+
+    /**
+     * What the tracking map shows: the route, the ports with the time the ship was reported there,
+     * and "current", the index of the last port it reached.
+     */
+    public function voyage(): ?array
+    {
+        if ($this->status !== 'paid' || $this->shipping_status === 'returned' || !($route = $this->seaRoute())) {
+            return null;
+        }
+
+        $times = array_column($this->port_log ?? [], 'at', 'code');
+        $last = count($route['ports']) - 1;
+        $current = 0;
+
+        foreach ($route['ports'] as $i => $port) {
+            $route['ports'][$i]['reached_at'] = $times[$port['code']] ?? null;
+            if (isset($times[$port['code']])) {
+                $current = $i;
+            }
+        }
+        if ($this->shipping_status === 'delivered') {
+            $current = $last;
+        }
+
+        $at = $route['ports'][$current]['name'] . ', ' . $route['ports'][$current]['country'];
+
+        return $route + [
+            'title' => "{$route['ports'][0]['name']} to {$route['ports'][$last]['name']}",
+            'order_id' => $this->order_id,
+            'current' => $current,
+            'example' => false,
+            'status' => match (true) {
+                $this->shipping_status === 'delivered' => "Delivered. The ship arrived at {$at}",
+                in_array($this->shipping_status, ['pending', 'processing']) => "Being prepared for departure from {$at}",
+                $current === 0 => "Departed from {$at}",
+                default => "Arrived at {$at}",
+            },
+        ];
+    }
+
+    /**
+     * Record that the ship reached a port. Ports before it that were not reported stay without a time.
+     */
+    private function logPort(array $port): void
+    {
+        $this->port_log = [...($this->port_log ?? []), ['code' => $port['code'], 'at' => now()->toIso8601String()]];
+    }
+
+    /**
+     * The exporter reports the ship at one of the next ports of the route
+     */
+    public function arriveAtPort(string $code, ?string $reason = null): void
+    {
+        $voyage = $this->voyage();
+        $index = array_search($code, array_column($voyage['ports'] ?? [], 'code'), true);
+
+        if ($index === false || $index <= $voyage['current']) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['port' => 'Choose a port that the ship has not reached yet.']);
+        }
+
+        $this->logPort($voyage['ports'][$index]);
+        $this->updateShippingStatus('in_transit', $reason);
+    }
+
+    /**
      * Update shipping status
      */
     public function updateShippingStatus($newShippingStatus, $reason = null)
@@ -724,6 +842,14 @@ TriadGO Team
         }
         
         $this->shipping_status = $newShippingStatus;
+
+        // From departure on the route is fixed, even when the product or our lanes change later
+        if (in_array($newShippingStatus, ['shipped', 'in_transit', 'delivered']) && !$this->sea_route && ($route = $this->seaRoute())) {
+            $this->sea_route = $route;
+            if (!$this->port_log) {
+                $this->logPort($route['ports'][0]);
+            }
+        }
         
         // Add shipping status change to payment details
         $shippingChangeLog = [

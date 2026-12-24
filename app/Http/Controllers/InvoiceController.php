@@ -2,31 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\CheckoutOrder;
-use Illuminate\Support\Facades\Log;
-use Exception;
+use Illuminate\Support\Facades\Auth;
 
 class InvoiceController extends Controller
 {
     /**
-     * Show invoice for a specific order
+     * Show the invoice to the buyer, an admin, or an exporter who sold an item in it
      */
     public function show($order_id)
     {
-        try {
-            // Find order by order_id
-            $order = CheckoutOrder::where('order_id', $order_id)->first();
-            
-            if (!$order) {
-                return redirect()->back()->with('error', 'Invoice not found');
-            }
-            
-            return view('invoice', compact('order'));
-            
-        } catch (Exception $e) {
-            Log::error('Error showing invoice: ' . $e->getMessage());
-            return redirect()->back()->with('error', 'Error loading invoice');
+        $user = Auth::user();
+        $order = CheckoutOrder::where('order_id', $order_id)->firstOrFail();
+        abort_unless($order->isVisibleTo($user), 404);
+
+        if ($user->role === 'impor' && !in_array($order->status, ['paid', 'refunded'])) {
+            return redirect()->route('transactions.show', $order_id)
+                ->with('error', 'The invoice is available once the order has been paid.');
         }
+
+        return view('invoice', compact('order'));
     }
 }

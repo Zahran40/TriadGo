@@ -10,8 +10,8 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class UserResource extends Resource
 {
@@ -29,6 +29,7 @@ class UserResource extends Resource
                 Forms\Components\TextInput::make('email')
                     ->email()
                     ->required()
+                    ->unique(ignoreRecord: true)
                     ->maxLength(255),
                 Forms\Components\TextInput::make('country')
                     ->required()
@@ -39,14 +40,23 @@ class UserResource extends Resource
                 Forms\Components\TextInput::make('phone')
                     ->tel()
                     ->required()
-                    ->maxLength(255),
+                    ->unique(ignoreRecord: true)
+                    ->maxLength(20),
                 Forms\Components\TextInput::make('password')
                     ->password()
+                    ->revealable()
+                    ->minLength(8)
+                    ->maxLength(255)
+                    // Leave empty while editing to keep the current password
+                    ->required(fn (string $operation): bool => $operation === 'create')
+                    ->dehydrated(fn (?string $state): bool => filled($state))
+                    ->helperText(fn (string $operation): ?string => $operation === 'edit' ? 'Leave empty to keep the current password.' : null),
+                Forms\Components\Select::make('role')
+                    ->options(['impor' => 'Importer', 'ekspor' => 'Exporter', 'admin' => 'Admin'])
                     ->required()
-                    ->maxLength(255),
-                Forms\Components\TextInput::make('role')
-                    ->required()
-                    ->maxLength(255),
+                    ->native(false)
+                    // The last admin can't lock everyone out of this panel
+                    ->disabled(fn (?User $record): bool => (bool) $record?->isLastAdmin()),
             ]);
     }
 
@@ -73,11 +83,12 @@ class UserResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make(),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->bulkActions([]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record->user_id !== Auth::id() && !$record->isLastAdmin();
     }
 
     public static function getRelations(): array

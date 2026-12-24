@@ -18,7 +18,7 @@ class AdminAccess
     {
         // Jika belum login, redirect ke login
         if (!Auth::check()) {
-            return redirect()->route('login')->with('info', 'Silakan login untuk mengakses panel admin');
+            return redirect()->route('login')->with('info', 'Please log in to open the admin panel');
         }
 
         // Jika bukan admin, tampilkan 404

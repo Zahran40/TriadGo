@@ -2,7 +2,7 @@
     <!-- Product Image -->
     <div class="flex justify-center">
         @if($product->product_image)
-            <img src="{{ asset('uploads/' . $product->product_image) }}" 
+            <img src="{{ $product->image_url }}" 
                  alt="{{ $product->product_name }}" 
                  class="w-48 h-48 object-cover rounded-lg shadow-md">
         @else

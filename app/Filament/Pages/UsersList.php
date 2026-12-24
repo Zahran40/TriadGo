@@ -27,8 +27,8 @@ class UsersList extends Page implements Tables\Contracts\HasTable
             TextColumn::make('user_id')->label('ID')->sortable(),
             TextColumn::make('name')->label('Name')->searchable()->sortable(),
             TextColumn::make('email')->label('Email')->searchable(),
-            TextColumn::make('country')->label('Negara')->searchable(),
-            TextColumn::make('phone')->label('Telepon')->searchable(),
+            TextColumn::make('country')->label('Country')->searchable(),
+            TextColumn::make('phone')->label('Phone')->searchable(),
             TextColumn::make('role')->label('Role')->badge(),
         ];
     }

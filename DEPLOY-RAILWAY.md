@@ -16,6 +16,8 @@ Paket yang dipakai: **Railway Free**, $0, tanpa kartu kredit. Kalau jatah $5 per
 
 1. Buka https://railway.com lalu masuk dengan GitHub.
 2. **New Project > Deploy from GitHub repo**, pilih repo TriadGo. Kalau tidak muncul, pemilik repo yang harus memberi izin.
+   Pilihan lain: Fork repo ini ke akun GitHub kamu (hilangkan centang "Copy the main branch only"), lalu pilih hasil fork itu.
+   **Penting:** di layanan web > **Settings > Source**, ganti branch ke `deploy-railway`. Branch `main` masih versi lama. Deploy pertama boleh gagal karena variabelnya belum diisi.
 3. Di kanvas proyek, klik **Create > Database > MySQL**. Biarkan namanya `MySQL`.
 4. Klik **Create > Bucket**, beri nama `uploads`.
 5. Klik layanan web > **Settings > Networking > Generate Domain**. Ini alamat web kamu.
